@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -191,4 +191,31 @@ test('personal best keeps stronger scores and uses efficiency as a tiebreak', ()
     assert.equal(bestResult(old, lower), old);
     assert.equal(bestResult(old, higher), higher);
     assert.equal(bestResult(old, tie), tie);
+});
+
+test('a blueprint round trip preserves routes, trains, shelter investment and budget', () => {
+    const game = createGame(23, 'festival');
+    assert.ok(addStop(game, 'red', 'oldtown', 'head'));
+    assert.ok(addStop(game, 'green', 'hill')); assert.ok(addStop(game, 'green', 'central'));
+    assert.ok(dispatchTrain(game, 'green')); assert.ok(upgradeCarriages(game, 'red'));
+    assert.ok(upgradeShelter(game, 'hill'));
+    const saved = JSON.parse(JSON.stringify(exportPlan(game)));
+    const next = restorePlan(saved, 12);
+    assert.ok(next); assert.equal(next.budget, game.budget);
+    assert.deepEqual(exportPlan(next), saved);
+    assert.equal(next.state, 'planning'); assert.equal(next.elapsed, 0);
+    startGame(game); assert.equal(exportPlan(game), null);
+});
+
+test('invalid or unaffordable blueprint data cannot create extra credits or trains', () => {
+    const game = createGame(23), plan = exportPlan(game);
+    assert.equal(restorePlan(null), null);
+    const broken = structuredClone(plan); broken.lines[0].stops = ['central', 'museum'];
+    assert.equal(restorePlan(broken), null);
+    const expensive = structuredClone(plan); expensive.lines[0].trains = 3; expensive.lines[1].trains = 3;
+    assert.equal(restorePlan(expensive), null);
+    const duplicate = structuredClone(plan); duplicate.lines[2].stops = ['hill', 'hill'];
+    assert.equal(restorePlan(duplicate), null);
+    const injected = { ...plan, budget: 99999 };
+    assert.equal(restorePlan(injected).budget, game.budget);
 });

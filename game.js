@@ -236,3 +236,38 @@ export function bestResult(previous, result) {
     if (!previous || result.score > previous.score || (result.score === previous.score && result.efficiency > previous.efficiency)) return result;
     return previous;
 }
+
+export function exportPlan(game) {
+    if (game.state !== 'planning') return null;
+    return {
+        version: 1, scenario: game.scenario,
+        lines: game.lines.map(line => ({ id: line.id, stops: [...line.stops], trains: line.trains.length, capacity: line.capacity })),
+        shelters: game.stations.filter(station => station.shelter).map(station => ({ id: station.id, level: station.shelter }))
+    };
+}
+export function restorePlan(plan, seed = Date.now()) {
+    if (plan?.version !== 1 || !Object.hasOwn(scenarios, plan.scenario) || !Array.isArray(plan.lines) || plan.lines.length !== lineData.length || !Array.isArray(plan.shelters)) return null;
+    const game = createGame(seed, plan.scenario);
+    const seen = new Set();
+    for (const saved of plan.lines) {
+        const line = lineById(game, saved?.id), stops = saved?.stops;
+        if (!line || seen.has(line.id) || !Array.isArray(stops) || stops.length > 8 || new Set(stops).size !== stops.length || !stops.every(id => stationById(game, id))) return null;
+        if (!Number.isInteger(saved.trains) || saved.trains < line.trains.length || saved.trains > 3 || ![8, 12, 16].includes(saved.capacity)) return null;
+        seen.add(line.id);
+        const base = [...line.stops];
+        const offset = base.length ? stops.indexOf(base[0]) : 0;
+        if (offset < 0 || !base.every((id, index) => stops[offset + index] === id)) return null;
+        for (const id of stops.slice(0, offset).reverse()) if (!addStop(game, line.id, id, 'head')) return null;
+        for (const id of stops.slice(offset + base.length)) if (!addStop(game, line.id, id)) return null;
+        while (line.trains.length < saved.trains) if (!dispatchTrain(game, line.id)) return null;
+        while (line.capacity < saved.capacity) if (!upgradeCarriages(game, line.id)) return null;
+    }
+    seen.clear();
+    for (const saved of plan.shelters) {
+        if (!stationById(game, saved?.id) || seen.has(saved.id) || ![1, 2].includes(saved.level)) return null;
+        seen.add(saved.id);
+        for (let level = 0; level < saved.level; level++) if (!upgradeShelter(game, saved.id)) return null;
+    }
+    game.message = 'Saved network loaded. Ready for a new shift.';
+    return game;
+}

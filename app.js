@@ -1,4 +1,4 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -23,6 +23,28 @@ function recordShift() {
         try { localStorage.setItem('last-line-bests', JSON.stringify(records)); } catch {}
     }
     return result;
+}
+
+let savedPlan = null;
+try {
+    const plan = JSON.parse(localStorage.getItem('last-line-plan') || 'null');
+    if (restorePlan(plan, 1)) savedPlan = plan;
+} catch {}
+function saveBlueprint() {
+    const plan = exportPlan(game);
+    if (!plan) return;
+    savedPlan = plan;
+    try {
+        localStorage.setItem('last-line-plan', JSON.stringify(plan));
+        game.message = 'Network blueprint saved for future shifts.';
+    } catch { game.message = 'Blueprint saved for this session only.'; }
+    updateHud();
+}
+function loadBlueprint() {
+    if (game.state !== 'planning') return;
+    const next = restorePlan(savedPlan);
+    if (next) setGame(next);
+    else { game.message = 'No valid saved network available.'; updateHud(); }
 }
 
 function svg(tag, attributes = {}, text = '') {
@@ -160,6 +182,9 @@ function updateHud() {
     $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + game.config.missedLimit;
     $('scenario').value = game.scenario;
     $('scenario').disabled = game.state !== 'planning';
+    $('save-plan').disabled = game.state !== 'planning';
+    $('load-plan').disabled = game.state !== 'planning' || !savedPlan;
+    $('plan-status').textContent = savedPlan ? 'Saved: ' + savedPlan.scenario.replace(/^./, letter => letter.toUpperCase()) : 'Save a layout before starting.';
     $('best-record').textContent = records[game.scenario] ? 'PERSONAL BEST: ' + records[game.scenario].score + ' PTS' : 'PERSONAL BEST: —';
     $('map-title').textContent = game.scenario === 'waterfront' ? 'The waterfront network.' : game.config.name + ' network.';
     $('waiting').textContent = totals.waiting; $('onboard').textContent = totals.onboard;
@@ -201,13 +226,18 @@ function toggleShift() {
     if (game.state === 'playing') pauseGame(game); else startGame(game);
     updateHud();
 }
-function reset(scenario = game.scenario) {
-    const chosen = typeof scenario === 'string' ? scenario : game.scenario;
-    game = createGame(Date.now(), chosen); activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
+function setGame(next) {
+    game = next; activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
     recorded = false;
     $('trains').replaceChildren(); trainNodes.clear();
     renderTopology(); updateHud();
 }
+function reset(scenario = game.scenario) {
+    const chosen = typeof scenario === 'string' ? scenario : game.scenario;
+    setGame(createGame(Date.now(), chosen));
+}
+$('save-plan').addEventListener('click', saveBlueprint);
+$('load-plan').addEventListener('click', loadBlueprint);
 $('start').addEventListener('click', toggleShift);
 $('reset').addEventListener('click', reset); $('again').addEventListener('click', reset);
 $('scenario').addEventListener('change', event => reset(event.target.value));
