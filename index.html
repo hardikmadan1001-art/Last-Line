@@ -19,7 +19,7 @@
     </header>
     <main>
         <section class="map-panel" aria-labelledby="map-title">
-            <div class="map-header"><div><span class="eyebrow">AREA 01 / SERVICE MAP</span><h2 id="map-title">The waterfront network.</h2></div><div class="map-actions"><label class="scenario-control"><span class="eyebrow">SHIFT</span><select id="scenario" aria-label="Choose shift scenario"><option value="waterfront">Waterfront</option><option value="rush">Rush Hour</option><option value="festival">Night Festival</option></select></label><span class="state-tag" id="state-tag">PLANNING</span></div></div>
+            <div class="map-header"><div><span class="eyebrow">AREA 01 / SERVICE MAP</span><h2 id="map-title">The waterfront network.</h2><small id="best-record">PERSONAL BEST: —</small></div><div class="map-actions"><label class="scenario-control"><span class="eyebrow">SHIFT</span><select id="scenario" aria-label="Choose shift scenario"><option value="waterfront">Waterfront</option><option value="rush">Rush Hour</option><option value="festival">Night Festival</option></select></label><span class="state-tag" id="state-tag">PLANNING</span></div></div>
             <div class="map-wrap">
                 <svg id="network" viewBox="0 0 960 650" role="group" aria-label="Interactive city rail network">
                     <defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#cdd0c7"/></pattern></defs>
@@ -33,7 +33,9 @@
                 </svg>
             </div>
             <div class="map-footer"><span><i class="legend-dot connected"></i> Served station</span><span><i class="legend-dot"></i> Unconnected</span><span><i class="legend-train"></i> Active train</span><span class="map-count" id="connected">6 / 12 stations connected</span></div>
-            <div id="shift-result" class="result" hidden><span class="eyebrow">SHIFT REPORT</span><h2 id="result-title">Shift complete.</h2><p id="result-detail"></p><button class="primary" id="again">New shift →</button></div>
+            <div id="shift-result" class="result" hidden><span class="eyebrow">SHIFT REPORT</span><h2 id="result-title">Shift complete.</h2><p id="result-detail"></p>
+                <div class="score-grid"><div><small>SCORE</small><strong id="result-score">0 PTS</strong></div><div><small>PASSENGERS DELIVERED</small><strong id="result-efficiency">0%</strong></div><div><small>PERSONAL BEST</small><strong id="result-best">0 PTS</strong></div></div>
+                <p class="score-note">+10 per delivery · −12 per missed rider · +100 for meeting target</p><button class="primary" id="again">New shift →</button></div>
         </section>
         <aside class="control-panel">
             <section class="control-section">

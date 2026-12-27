@@ -135,3 +135,10 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .service-alert small { display: block; color: #8b571e; margin-bottom: 4px; }
 .service-alert strong { display: block; font-size: 13px; }
 .service-alert p { min-height: 0; margin: 4px 0 0; font-size: 12px; color: #68563c; }
+#best-record { display: block; font-size: 9px; margin-top: 4px; color: var(--jade); }
+.score-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(500px, 100%); margin: 0 0 12px; text-align: left; }
+.score-grid > div { border: 1px solid var(--line); background: var(--white); padding: 12px; border-radius: 3px; }
+.score-grid small { display: block; font-size: 9px; }
+.score-grid strong { display: block; font: 700 clamp(15px, 2vw, 23px) var(--mono); margin-top: 7px; }
+.result .score-note { font-size: 11px; max-width: 500px; }
+@media (max-width: 740px) { .score-grid > div { padding: 8px; } .score-grid small { font-size: 8px; } }

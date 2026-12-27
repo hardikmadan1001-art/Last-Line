@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -175,4 +175,20 @@ test('festival opening doubles the arrival rate for its timed surge', () => {
     assert.ok(Math.abs(game.nextSpawn - 41) < .001);
     game.elapsed = 65; game.nextSpawn = 65; stepGame(game, 0);
     assert.ok(game.nextSpawn > 66.7);
+});
+
+test('score and efficiency reward deliveries and penalize missed riders', () => {
+    const game = createGame(42, 'rush');
+    game.spawned = 50; game.delivered = 42; game.missed = 5; game.outcome = 'success';
+    assert.deepEqual(report(game), { scenario: 'rush', score: 460, efficiency: 84, delivered: 42, missed: 5, outcome: 'success' });
+    game.delivered = 0; game.missed = 14; game.outcome = 'overload';
+    assert.equal(report(game).score, 0);
+});
+
+test('personal best keeps stronger scores and uses efficiency as a tiebreak', () => {
+    const old = { score: 200, efficiency: 50 }, lower = { score: 170, efficiency: 90 }, higher = { score: 210, efficiency: 40 }, tie = { score: 200, efficiency: 60 };
+    assert.equal(bestResult(undefined, old), old);
+    assert.equal(bestResult(old, lower), old);
+    assert.equal(bestResult(old, higher), higher);
+    assert.equal(bestResult(old, tie), tie);
 });

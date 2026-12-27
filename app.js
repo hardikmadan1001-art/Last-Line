@@ -1,10 +1,29 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
 let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true, activeEnd = 'tail', hoveredStation = null;
 let lastTime = 0, lastHud = 0;
 const stationNodes = new Map(), trainNodes = new Map();
+const records = {};
+try {
+    const saved = JSON.parse(localStorage.getItem('last-line-bests') || '{}');
+    for (const key of ['waterfront', 'rush', 'festival']) {
+        const entry = saved?.[key];
+        if (entry?.scenario === key && Number.isFinite(entry.score) && Number.isFinite(entry.efficiency)) records[key] = entry;
+    }
+} catch { /* The game also works without local storage. */ }
+let recorded = false;
+
+function recordShift() {
+    const result = report(game);
+    if (!recorded) {
+        records[game.scenario] = bestResult(records[game.scenario], result);
+        recorded = true;
+        try { localStorage.setItem('last-line-bests', JSON.stringify(records)); } catch {}
+    }
+    return result;
+}
 
 function svg(tag, attributes = {}, text = '') {
     const element = document.createElementNS(svgNS, tag);
@@ -141,6 +160,7 @@ function updateHud() {
     $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + game.config.missedLimit;
     $('scenario').value = game.scenario;
     $('scenario').disabled = game.state !== 'planning';
+    $('best-record').textContent = records[game.scenario] ? 'PERSONAL BEST: ' + records[game.scenario].score + ' PTS' : 'PERSONAL BEST: —';
     $('map-title').textContent = game.scenario === 'waterfront' ? 'The waterfront network.' : game.config.name + ' network.';
     $('waiting').textContent = totals.waiting; $('onboard').textContent = totals.onboard;
     $('fleet-size').textContent = totals.trains + (totals.trains === 1 ? ' TRAIN' : ' TRAINS');
@@ -169,7 +189,11 @@ function updateHud() {
     $('shift-result').hidden = game.state !== 'finished';
     if (game.state === 'finished') {
         $('result-title').textContent = game.outcome === 'overload' ? 'Network overloaded.' : game.outcome === 'success' ? 'Service target reached.' : 'Target missed.';
+        const result = recordShift();
         $('result-detail').textContent = game.delivered + ' / ' + game.config.target + ' delivered · ' + game.missed + ' missed · ' + game.budget + ' credits left.';
+        $('result-score').textContent = result.score + ' PTS';
+        $('result-efficiency').textContent = result.efficiency + '%';
+        $('result-best').textContent = records[game.scenario].score + ' PTS';
     }
     updateStations(); updateInspector();
 }
@@ -180,6 +204,7 @@ function toggleShift() {
 function reset(scenario = game.scenario) {
     const chosen = typeof scenario === 'string' ? scenario : game.scenario;
     game = createGame(Date.now(), chosen); activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
+    recorded = false;
     $('trains').replaceChildren(); trainNodes.clear();
     renderTopology(); updateHud();
 }

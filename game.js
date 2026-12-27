@@ -226,3 +226,13 @@ export function stats(game) {
         connected: game.stations.filter(station => game.lines.some(line => line.trains.length && line.stops.includes(station.id))).length
     };
 }
+
+export function report(game) {
+    const efficiency = game.spawned ? Math.round(game.delivered / game.spawned * 100) : 0;
+    const score = Math.max(0, game.delivered * 10 - game.missed * 12 + (game.outcome === 'success' ? 100 : 0));
+    return { scenario: game.scenario, score, efficiency, delivered: game.delivered, missed: game.missed, outcome: game.outcome };
+}
+export function bestResult(previous, result) {
+    if (!previous || result.score > previous.score || (result.score === previous.score && result.efficiency > previous.efficiency)) return result;
+    return previous;
+}
