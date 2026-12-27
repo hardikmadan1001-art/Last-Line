@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, toggleHold, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, createDailyGame, localDay, addStop, undoStop, dispatchTrain, toggleHold, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -265,4 +265,19 @@ test('a hold requested in motion waits for the next platform and can be released
     advance(game, 1); assert.equal(train.at, platform); assert.equal(train.progress, 0); assert.ok(train.hold < 5);
     assert.ok(toggleHold(game, line.id, train.id)); assert.equal(train.hold, 0);
     advance(game, 1); assert.ok(train.progress > 0);
+});
+
+test('daily challenges repeat the same scenario and passenger randomness for a given date', () => {
+    const a = createDailyGame('2026-12-27'), b = createDailyGame('2026-12-27'), tomorrow = createDailyGame('2026-12-28');
+    assert.equal(a.dailyKey, '2026-12-27'); assert.equal(a.scenario, b.scenario);
+    assert.notEqual(a.scenario, tomorrow.scenario);
+    startGame(a); startGame(b); advance(a, 25); advance(b, 25);
+    assert.deepEqual(a.stations.map(s => s.waiting), b.stations.map(s => s.waiting));
+    assert.equal(a.delivered, b.delivered); assert.equal(a.budget, b.budget);
+});
+
+test('daily mode validates dates and cannot export a blueprint into the challenge', () => {
+    assert.equal(localDay(new Date(2026, 11, 27)), '2026-12-27');
+    assert.equal(createDailyGame('2026-02-30'), null); assert.equal(createDailyGame('bad'), null);
+    assert.equal(exportPlan(createDailyGame('2026-12-27')), null);
 });

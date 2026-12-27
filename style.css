@@ -182,3 +182,9 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
     .station-halo { r: 24px; }
     .map-tools button { min-width: 38px; padding: 7px; }
 }
+.map-records { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+#daily-label { color: #966624; font-size: 9px; }
+.map-actions { flex-wrap: wrap; justify-content: flex-end; }
+.daily-button { font: 700 10px var(--mono); padding: 7px 9px; white-space: nowrap; }
+@media (max-width: 740px) { .map-actions { justify-content: space-between; } }
+@media (max-width: 500px) { .daily-button { order: 3; width: 100%; text-align: center; } }

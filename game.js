@@ -51,6 +51,19 @@ export function createGame(seed = Date.now(), scenario = 'waterfront') {
     addPassenger(game, 'hill', 'central');
     return game;
 }
+export function localDay(date = new Date()) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+export function createDailyGame(day = localDay()) {
+    const date = new Date(day + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) return null;
+    const number = Math.floor(date.getTime() / 86400000), keys = Object.keys(scenarios);
+    const scenario = keys[((number % keys.length) + keys.length) % keys.length];
+    const game = createGame(Math.imul(number, 2654435761) >>> 0, scenario);
+    game.dailyKey = day;
+    game.message = 'Daily challenge · ' + game.config.name + ' · Same demand on every replay.';
+    return game;
+}
 export const stationById = (game, id) => game.stations.find(station => station.id === id);
 export const lineById = (game, id) => game.lines.find(line => line.id === id);
 export function connectionCost(game, from, to) {
@@ -290,7 +303,7 @@ export function bestResult(previous, result) {
 }
 
 export function exportPlan(game) {
-    if (game.state !== 'planning') return null;
+    if (game.state !== 'planning' || game.dailyKey) return null;
     return {
         version: 1, scenario: game.scenario,
         lines: game.lines.map(line => ({ id: line.id, stops: [...line.stops], trains: line.trains.length, capacity: line.capacity })),

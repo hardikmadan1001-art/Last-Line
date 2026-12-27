@@ -1,4 +1,4 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, toggleHold, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, createDailyGame, stationById, lineById, addStop, undoStop, dispatchTrain, toggleHold, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -9,17 +9,19 @@ const stationNodes = new Map(), trainNodes = new Map();
 const records = {};
 try {
     const saved = JSON.parse(localStorage.getItem('last-line-bests') || '{}');
-    for (const key of ['waterfront', 'rush', 'festival']) {
-        const entry = saved?.[key];
-        if (entry?.scenario === key && Number.isFinite(entry.score) && Number.isFinite(entry.efficiency)) records[key] = entry;
+    for (const [key, entry] of Object.entries(saved || {})) {
+        const normal = ['waterfront', 'rush', 'festival'].includes(key) && entry?.scenario === key;
+        const daily = /^\d{4}-\d{2}-\d{2}$/.test(key) && ['waterfront', 'rush', 'festival'].includes(entry?.scenario);
+        if ((normal || daily) && Number.isFinite(entry.score) && Number.isFinite(entry.efficiency)) records[key] = entry;
     }
 } catch { /* The game also works without local storage. */ }
 let recorded = false;
+const recordKey = () => game.dailyKey || game.scenario;
 
 function recordShift() {
-    const result = report(game);
+    const result = report(game), key = recordKey();
     if (!recorded) {
-        records[game.scenario] = bestResult(records[game.scenario], result);
+        records[key] = bestResult(records[key], result);
         recorded = true;
         try { localStorage.setItem('last-line-bests', JSON.stringify(records)); } catch {}
     }
@@ -42,7 +44,7 @@ function saveBlueprint() {
     updateHud();
 }
 function loadBlueprint() {
-    if (game.state !== 'planning') return;
+    if (game.state !== 'planning' || game.dailyKey) return;
     const next = restorePlan(savedPlan);
     if (next) setGame(next);
     else { game.message = 'No valid saved network available.'; updateHud(); }
@@ -250,11 +252,16 @@ function updateHud() {
     $('delivered').textContent = String(game.delivered).padStart(2, '0') + ' / ' + game.config.target;
     $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + game.config.missedLimit;
     $('scenario').value = game.scenario;
-    $('scenario').disabled = game.state !== 'planning';
-    $('save-plan').disabled = game.state !== 'planning';
-    $('load-plan').disabled = game.state !== 'planning' || !savedPlan;
-    $('plan-status').textContent = savedPlan ? 'Saved: ' + savedPlan.scenario.replace(/^./, letter => letter.toUpperCase()) : 'Save a layout before starting.';
-    $('best-record').textContent = records[game.scenario] ? 'PERSONAL BEST: ' + records[game.scenario].score + ' PTS' : 'PERSONAL BEST: —';
+    const freePlanning = game.state === 'planning' && !game.dailyKey;
+    $('scenario').disabled = !freePlanning;
+    $('save-plan').disabled = !freePlanning;
+    $('load-plan').disabled = !freePlanning || !savedPlan;
+    $('plan-status').textContent = game.dailyKey ? 'Daily challenge starts from a fresh network.' : savedPlan ? 'Saved: ' + savedPlan.scenario.replace(/^./, letter => letter.toUpperCase()) : 'Save a layout before starting.';
+    $('daily-mode').textContent = game.dailyKey ? 'Exit daily challenge' : 'Play daily challenge';
+    $('daily-mode').disabled = game.state !== 'planning';
+    $('daily-label').hidden = !game.dailyKey;
+    $('daily-label').textContent = game.dailyKey ? 'DAILY / ' + game.dailyKey : '';
+    $('best-record').textContent = (game.dailyKey ? 'DAILY BEST: ' : 'PERSONAL BEST: ') + (records[recordKey()] ? records[recordKey()].score + ' PTS' : '—');
     $('map-title').textContent = game.scenario === 'waterfront' ? 'The waterfront network.' : game.config.name + ' network.';
     $('waiting').textContent = totals.waiting; $('onboard').textContent = totals.onboard;
     $('fleet-size').textContent = totals.trains + (totals.trains === 1 ? ' TRAIN' : ' TRAINS');
@@ -287,7 +294,7 @@ function updateHud() {
         $('result-detail').textContent = game.delivered + ' / ' + game.config.target + ' delivered · ' + game.missed + ' missed · ' + game.budget + ' credits left.';
         $('result-score').textContent = result.score + ' PTS';
         $('result-efficiency').textContent = result.efficiency + '%';
-        $('result-best').textContent = records[game.scenario].score + ' PTS';
+        $('result-best').textContent = records[recordKey()].score + ' PTS';
     }
     updateFleet();
     updateStations(); updateInspector();
@@ -302,10 +309,15 @@ function setGame(next) {
     $('trains').replaceChildren(); trainNodes.clear();
     renderTopology(); updateHud();
 }
-function reset(scenario = game.scenario) {
+function reset(scenario) {
+    if (game.dailyKey && typeof scenario !== 'string') { setGame(createDailyGame(game.dailyKey)); return; }
     const chosen = typeof scenario === 'string' ? scenario : game.scenario;
     setGame(createGame(Date.now(), chosen));
 }
+$('daily-mode').addEventListener('click', () => {
+    if (game.state !== 'planning') return;
+    setGame(game.dailyKey ? createGame(Date.now(), game.scenario) : createDailyGame());
+});
 $('save-plan').addEventListener('click', saveBlueprint);
 $('load-plan').addEventListener('click', loadBlueprint);
 $('start').addEventListener('click', toggleShift);
