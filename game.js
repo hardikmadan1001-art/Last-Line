@@ -22,20 +22,27 @@ export const SHIFT_SECONDS = 180;
 export const TRAIN_COST = 60;
 export const MAX_WAIT = 65;
 export const MAX_MISSED = 18;
+export const scenarios = {
+    waterfront: { name: 'Waterfront', seconds: SHIFT_SECONDS, budget: 180, missedLimit: MAX_MISSED, target: 40, spawnRate: 2.6, hotspot: null, note: 'Balance the whole network.' },
+    rush: { name: 'Rush Hour', seconds: 150, budget: 170, missedLimit: 14, target: 42, spawnRate: 2.05, hotspot: 'central', note: 'Central station draws heavy commuter demand.' },
+    festival: { name: 'Night Festival', seconds: 210, budget: 230, missedLimit: 20, target: 55, spawnRate: 2.4, hotspot: 'market', note: 'Late-night crowds head to the market.' }
+};
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function randomGenerator(seed) {
     let value = seed >>> 0;
     return () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
-export function createGame(seed = Date.now()) {
+export function createGame(seed = Date.now(), scenario = 'waterfront') {
+    if (!Object.hasOwn(scenarios, scenario)) scenario = 'waterfront';
+    const config = scenarios[scenario];
     const stations = stationData.map(station => ({ ...station, waiting: [], served: 0, shelter: 0 }));
     const lines = lineData.map(line => ({ ...line, stops: [], trains: [], capacity: 8 }));
     lines[0].stops = ['west', 'market', 'central', 'museum'];
     lines[1].stops = ['university', 'central', 'south'];
-    const game = { stations, lines, random: randomGenerator(seed), budget: 180, elapsed: 0,
+    const game = { stations, lines, scenario, config, random: randomGenerator(seed), budget: config.budget, elapsed: 0,
         delivered: 0, missed: 0, spawned: 0, nextPassenger: 1, nextTrain: 1,
-        nextSpawn: 1, state: 'planning', message: 'Connect the unserved districts before rush hour.' };
+        nextSpawn: 1, state: 'planning', message: config.note };
     dispatchTrain(game, 'red', true);
     dispatchTrain(game, 'blue', true);
     addPassenger(game, 'west', 'museum');
@@ -176,14 +183,21 @@ function moveTrain(game, line, train, dt) {
 }
 export function startGame(game) { if (game.state === 'planning' || game.state === 'paused') game.state = 'playing'; }
 export function pauseGame(game) { if (game.state === 'playing') game.state = 'paused'; }
+export function shiftOutcome(game) {
+    if (game.missed >= game.config.missedLimit) return 'overload';
+    if (game.elapsed < game.config.seconds) return null;
+    return game.delivered >= game.config.target ? 'success' : 'shortfall';
+}
 export function stepGame(game, dt) {
     if (game.state !== 'playing') return;
-    dt = Math.min(.15, Math.max(0, dt)); game.elapsed = Math.min(SHIFT_SECONDS, game.elapsed + dt);
+    dt = Math.min(.15, Math.max(0, dt)); game.elapsed = Math.min(game.config.seconds, game.elapsed + dt);
     while (game.elapsed >= game.nextSpawn) {
         const origin = game.stations[Math.floor(game.random() * game.stations.length)];
         const destinations = game.stations.filter(station => station.id !== origin.id);
-        addPassenger(game, origin.id, destinations[Math.floor(game.random() * destinations.length)].id);
-        game.nextSpawn += Math.max(.9, 2.6 - game.elapsed / 100);
+        const hotspot = game.config.hotspot && origin.id !== game.config.hotspot && game.random() < .38;
+        const destination = hotspot ? game.config.hotspot : destinations[Math.floor(game.random() * destinations.length)].id;
+        addPassenger(game, origin.id, destination);
+        game.nextSpawn += Math.max(.8, game.config.spawnRate - game.elapsed / 100);
     }
     for (const line of game.lines) for (const train of line.trains) moveTrain(game, line, train, dt);
     for (const station of game.stations) {
@@ -191,8 +205,10 @@ export function stepGame(game, dt) {
         game.missed += station.waiting.length - waiting.length;
         station.waiting = waiting;
     }
-    if (game.elapsed >= SHIFT_SECONDS || game.missed >= MAX_MISSED) {
-        game.state = 'finished'; game.message = game.missed >= MAX_MISSED ? 'Network overloaded.' : 'Last train dispatched. Shift complete.';
+    const outcome = shiftOutcome(game);
+    if (outcome) {
+        game.state = 'finished'; game.outcome = outcome;
+        game.message = outcome === 'overload' ? 'Network overloaded.' : outcome === 'success' ? 'Service target met.' : 'Shift ended before the service target was met.';
     }
 }
 export function stats(game) {

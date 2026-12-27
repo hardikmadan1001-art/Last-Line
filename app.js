@@ -136,9 +136,12 @@ function updateInspector() {
 }
 function updateHud() {
     const totals = stats(game), line = lineById(game, activeLine);
-    $('timer').textContent = clock(SHIFT_SECONDS - game.elapsed);
-    $('delivered').textContent = String(game.delivered).padStart(2, '0');
-    $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + MAX_MISSED;
+    $('timer').textContent = clock(game.config.seconds - game.elapsed);
+    $('delivered').textContent = String(game.delivered).padStart(2, '0') + ' / ' + game.config.target;
+    $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + game.config.missedLimit;
+    $('scenario').value = game.scenario;
+    $('scenario').disabled = game.state !== 'planning';
+    $('map-title').textContent = game.scenario === 'waterfront' ? 'The waterfront network.' : game.config.name + ' network.';
     $('waiting').textContent = totals.waiting; $('onboard').textContent = totals.onboard;
     $('fleet-size').textContent = totals.trains + (totals.trains === 1 ? ' TRAIN' : ' TRAINS');
     $('connected').textContent = totals.connected + ' / ' + game.stations.length + ' stations connected';
@@ -159,8 +162,8 @@ function updateHud() {
     $('inspect').setAttribute('aria-pressed', String(!building));
     $('shift-result').hidden = game.state !== 'finished';
     if (game.state === 'finished') {
-        $('result-title').textContent = game.missed >= MAX_MISSED ? 'Network overloaded.' : 'Last train arrived.';
-        $('result-detail').textContent = game.delivered + ' passengers delivered · ' + game.missed + ' missed · ' + game.budget + ' credits left.';
+        $('result-title').textContent = game.outcome === 'overload' ? 'Network overloaded.' : game.outcome === 'success' ? 'Service target reached.' : 'Target missed.';
+        $('result-detail').textContent = game.delivered + ' / ' + game.config.target + ' delivered · ' + game.missed + ' missed · ' + game.budget + ' credits left.';
     }
     updateStations(); updateInspector();
 }
@@ -168,13 +171,15 @@ function toggleShift() {
     if (game.state === 'playing') pauseGame(game); else startGame(game);
     updateHud();
 }
-function reset() {
-    game = createGame(); activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
+function reset(scenario = game.scenario) {
+    const chosen = typeof scenario === 'string' ? scenario : game.scenario;
+    game = createGame(Date.now(), chosen); activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
     $('trains').replaceChildren(); trainNodes.clear();
     renderTopology(); updateHud();
 }
 $('start').addEventListener('click', toggleShift);
 $('reset').addEventListener('click', reset); $('again').addEventListener('click', reset);
+$('scenario').addEventListener('change', event => reset(event.target.value));
 $('inspect').addEventListener('click', () => { building = !building; hoveredStation = null; renderBuildPreview(); updateHud(); });
 $('line-end').addEventListener('click', () => { activeEnd = activeEnd === 'head' ? 'tail' : 'head'; renderBuildPreview(); updateHud(); });
 $('dispatch').addEventListener('click', () => { dispatchTrain(game, activeLine); renderTopology(); updateHud(); });

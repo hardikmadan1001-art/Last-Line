@@ -132,3 +132,27 @@ test('station shelters improve actual passenger patience at a budget cost', () =
     assert.ok(upgradeShelter(game, 'hill')); assert.equal(hill.shelter, 2);
     assert.equal(shelterCost(hill), null); assert.equal(upgradeShelter(game, 'hill'), false);
 });
+
+test('scenario selection changes the clock, budget and service target', () => {
+    const rush = createGame(42, 'rush'), festival = createGame(42, 'festival');
+    assert.equal(rush.budget, 170); assert.equal(rush.config.seconds, 150);
+    assert.equal(rush.config.missedLimit, 14); assert.equal(rush.config.target, 42);
+    assert.equal(festival.budget, 230); assert.equal(festival.config.hotspot, 'market');
+    assert.equal(createGame(42, 'unknown').scenario, 'waterfront');
+});
+
+test('shift ends at its target with an explicit success or shortfall', () => {
+    for (const delivered of [41, 42]) {
+        const game = createGame(42, 'rush');
+        game.nextSpawn = Infinity; game.delivered = delivered;
+        startGame(game); game.elapsed = game.config.seconds - .01; stepGame(game, .1);
+        assert.equal(game.state, 'finished');
+        assert.equal(game.outcome, delivered >= 42 ? 'success' : 'shortfall');
+    }
+});
+
+test('rush hour has a stricter overload limit', () => {
+    const game = createGame(42, 'rush');
+    startGame(game); game.missed = 14; stepGame(game, .1);
+    assert.equal(game.outcome, 'overload'); assert.equal(game.state, 'finished');
+});
