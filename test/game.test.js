@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, TRAIN_COST, SHIFT_SECONDS } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -104,4 +104,31 @@ test('undo from the head refunds the exact cost of an unused connection', () => 
     assert.ok(undoStop(game, 'amber', 'head'));
     assert.deepEqual(game.lines[3].stops, ['central']);
     assert.equal(game.budget, 180);
+});
+
+test('carriage upgrades affect current and future trains without duplicating riders', () => {
+    const game = createGame(42), line = game.lines[0];
+    startGame(game); stepGame(game, .1);
+    const riders = line.trains[0].riders.length;
+    assert.equal(carriageCost(line), 45);
+    assert.ok(upgradeCarriages(game, 'red'));
+    assert.equal(line.capacity, 12); assert.equal(line.trains[0].capacity, 12);
+    assert.equal(line.trains[0].riders.length, riders);
+    assert.equal(game.budget, 135);
+    assert.ok(dispatchTrain(game, 'red')); assert.equal(line.trains[1].capacity, 12);
+    assert.ok(upgradeCarriages(game, 'red')); assert.equal(line.capacity, 16);
+    assert.equal(carriageCost(line), null); assert.equal(upgradeCarriages(game, 'red'), false);
+    assert.equal(upgradeCarriages(game, 'green'), false);
+});
+
+test('station shelters improve actual passenger patience at a budget cost', () => {
+    const game = createGame(42), hill = stationById(game, 'hill');
+    assert.equal(shelterCost(hill), 35); assert.ok(upgradeShelter(game, 'hill'));
+    assert.equal(game.budget, 145); assert.equal(hill.shelter, 1);
+    game.nextSpawn = Infinity; startGame(game); game.elapsed = MAX_WAIT - .02; stepGame(game, .1);
+    assert.equal(hill.waiting.length, 1);
+    game.elapsed = MAX_WAIT + 15 - .02; stepGame(game, .1);
+    assert.equal(hill.waiting.length, 0);
+    assert.ok(upgradeShelter(game, 'hill')); assert.equal(hill.shelter, 2);
+    assert.equal(shelterCost(hill), null); assert.equal(upgradeShelter(game, 'hill'), false);
 });

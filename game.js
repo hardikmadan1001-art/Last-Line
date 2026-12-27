@@ -29,8 +29,8 @@ function randomGenerator(seed) {
     return () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 export function createGame(seed = Date.now()) {
-    const stations = stationData.map(station => ({ ...station, waiting: [], served: 0 }));
-    const lines = lineData.map(line => ({ ...line, stops: [], trains: [] }));
+    const stations = stationData.map(station => ({ ...station, waiting: [], served: 0, shelter: 0 }));
+    const lines = lineData.map(line => ({ ...line, stops: [], trains: [], capacity: 8 }));
     lines[0].stops = ['west', 'market', 'central', 'museum'];
     lines[1].stops = ['university', 'central', 'south'];
     const game = { stations, lines, random: randomGenerator(seed), budget: 180, elapsed: 0,
@@ -83,9 +83,29 @@ export function dispatchTrain(game, lineId, initial = false) {
     if (!line || line.stops.length < 2 || line.trains.length >= 3 || game.state === 'finished') return false;
     if (!initial && game.budget < TRAIN_COST) { game.message = 'A new train costs ' + TRAIN_COST + ' credits.'; return false; }
     const at = line.trains.length % 2 ? line.stops.length - 1 : 0;
-    line.trains.push({ id: game.nextTrain++, at, dir: at ? -1 : 1, progress: 0, dwell: 0, capacity: 8, riders: [] });
-    if (!initial) game.budget -= TRAIN_COST;
-    game.message = 'Train dispatched on ' + line.name;
+    line.trains.push({ id: game.nextTrain++, at, dir: at ? -1 : 1, progress: 0, dwell: 0, capacity: line.capacity, riders: [] });
+    if (!initial) { game.budget -= TRAIN_COST; game.message = 'Train dispatched on ' + line.name; }
+    return true;
+}
+export function carriageCost(line) {
+    return line && line.capacity < 16 ? 45 + (line.capacity - 8) * 5 : null;
+}
+export function upgradeCarriages(game, lineId) {
+    const line = lineById(game, lineId), cost = carriageCost(line);
+    if (cost === null || !line.trains.length || game.budget < cost || game.state === 'finished') return false;
+    game.budget -= cost; line.capacity += 4;
+    for (const train of line.trains) train.capacity = line.capacity;
+    game.message = line.name + ' now carries ' + line.capacity + ' riders per train.';
+    return true;
+}
+export function shelterCost(station) {
+    return station && station.shelter < 2 ? 35 + station.shelter * 15 : null;
+}
+export function upgradeShelter(game, stationId) {
+    const station = stationById(game, stationId), cost = shelterCost(station);
+    if (cost === null || game.budget < cost || game.state === 'finished') return false;
+    game.budget -= cost; station.shelter++;
+    game.message = station.name + ' waiting facilities upgraded.';
     return true;
 }
 export function addPassenger(game, origin, destination) {
@@ -167,7 +187,7 @@ export function stepGame(game, dt) {
     }
     for (const line of game.lines) for (const train of line.trains) moveTrain(game, line, train, dt);
     for (const station of game.stations) {
-        const waiting = station.waiting.filter(rider => game.elapsed - rider.born < MAX_WAIT);
+        const waiting = station.waiting.filter(rider => game.elapsed - rider.born < MAX_WAIT + station.shelter * 15);
         game.missed += station.waiting.length - waiting.length;
         station.waiting = waiting;
     }

@@ -42,6 +42,7 @@
                 <div id="line-list" class="line-list" role="group" aria-label="Choose a rail line"></div>
                 <div class="terminal-control"><button id="line-end" class="text-button" aria-pressed="false">Extend from end →</button><small id="build-cost">Choose the first station</small></div>
                 <div class="action-grid"><button id="dispatch" class="secondary">Dispatch train <small>60 CR</small></button><button id="undo" class="secondary">Undo stop</button></div>
+                <button id="upgrade-carriages" class="secondary full-width">Add carriages <small id="carriage-cost">45 CR · +4 seats</small></button>
                 <button id="inspect" class="text-button" aria-pressed="false">Inspect stations instead</button>
             </section>
             <section class="control-section station-card">
@@ -49,6 +50,7 @@
                 <h3 id="station-name">Central</h3><p id="station-service">Interchange</p>
                 <div class="station-metrics"><div><small>WAITING</small><strong id="station-waiting">0</strong></div><div><small>SERVED</small><strong id="station-served">0</strong></div></div>
                 <div id="station-demand" class="demand-list"></div>
+                <button id="upgrade-shelter" class="secondary full-width">Improve waiting area <small id="shelter-cost">35 CR · +15s patience</small></button>
             </section>
             <section class="control-section traffic-card">
                 <div class="section-label"><span>03 / SYSTEM LOAD</span><span id="fleet-size">2 TRAINS</span></div>

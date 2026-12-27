@@ -1,4 +1,4 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -150,6 +150,11 @@ function updateHud() {
     $('start').disabled = game.state === 'finished';
     $('dispatch').disabled = game.state === 'finished' || line.stops.length < 2 || line.trains.length >= 3 || game.budget < TRAIN_COST;
     $('undo').disabled = game.state === 'finished' || line.trains.length > 0 || line.stops.length === 0;
+    const carriagePrice = carriageCost(line), station = stationById(game, selectedStation), shelterPrice = shelterCost(station);
+    $('carriage-cost').textContent = !line.trains.length ? 'Dispatch a train first' : carriagePrice === null ? '16 seats · maximum' : carriagePrice + ' CR · ' + line.capacity + ' → ' + (line.capacity + 4) + ' seats';
+    $('upgrade-carriages').disabled = game.state === 'finished' || !line.trains.length || carriagePrice === null || carriagePrice > game.budget;
+    $('shelter-cost').textContent = shelterPrice === null ? '95s patience · maximum' : shelterPrice + ' CR · ' + (MAX_WAIT + station.shelter * 15) + ' → ' + (MAX_WAIT + (station.shelter + 1) * 15) + 's patience';
+    $('upgrade-shelter').disabled = game.state === 'finished' || shelterPrice === null || shelterPrice > game.budget;
     $('inspect').textContent = building ? 'Inspect stations instead' : 'Return to route builder';
     $('inspect').setAttribute('aria-pressed', String(!building));
     $('shift-result').hidden = game.state !== 'finished';
@@ -174,6 +179,8 @@ $('inspect').addEventListener('click', () => { building = !building; hoveredStat
 $('line-end').addEventListener('click', () => { activeEnd = activeEnd === 'head' ? 'tail' : 'head'; renderBuildPreview(); updateHud(); });
 $('dispatch').addEventListener('click', () => { dispatchTrain(game, activeLine); renderTopology(); updateHud(); });
 $('undo').addEventListener('click', () => { undoStop(game, activeLine, activeEnd); renderTopology(); updateHud(); });
+$('upgrade-carriages').addEventListener('click', () => { upgradeCarriages(game, activeLine); updateHud(); });
+$('upgrade-shelter').addEventListener('click', () => { upgradeShelter(game, selectedStation); updateHud(); });
 window.addEventListener('keydown', event => {
     if (event.key === ' ' && !event.repeat && event.target === document.body) { event.preventDefault(); toggleShift(); }
 });

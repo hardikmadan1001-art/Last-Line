@@ -123,3 +123,6 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .terminal-control .text-button { flex-shrink: 0; }
 .station.terminal .station-halo { stroke: var(--route-color); stroke-width: 2.5; }
 @media (max-width: 740px) { .terminal-control { flex-direction: column; align-items: flex-start; gap: 2px; } }
+.secondary.full-width { width: 100%; margin-top: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.secondary.full-width small { margin: 0; text-align: right; }
+@media (max-width: 740px) { .secondary.full-width { display: block; } .secondary.full-width small { text-align: left; margin-top: 3px; } }
