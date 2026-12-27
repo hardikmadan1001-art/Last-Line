@@ -147,3 +147,10 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .blueprint-panel .action-grid { margin-top: 6px; }
 .frequency-label { display: block; margin: 6px 0 2px; letter-spacing: 0; color: var(--jade); }
 .demand-row small { display: block; letter-spacing: 0; font-size: 10px; margin: 2px 0 0; }
+.fleet-panel { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.fleet-panel summary { cursor: pointer; font: 10px var(--mono); letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+.fleet-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fleet-row:last-child { border: 0; }
+.fleet-row strong { display: block; font-size: 11px; }
+.fleet-row small { display: block; letter-spacing: 0; font-size: 9px; }
+.hold-button { flex-shrink: 0; padding: 6px 8px; font-size: 10px; }

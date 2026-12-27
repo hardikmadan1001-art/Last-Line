@@ -85,13 +85,42 @@ export function undoStop(game, lineId, end = 'tail') {
     game.message = 'Removed ' + stationById(game, removed).name;
     return true;
 }
+function dispatchSlot(game, line) {
+    if (!line.trains.length) return { at: 0, dir: 1, progress: 0 };
+    const offsets = [0];
+    for (let i = 1; i < line.stops.length; i++) offsets.push(offsets.at(-1) + distance(stationById(game, line.stops[i - 1]), stationById(game, line.stops[i])));
+    const end = offsets.at(-1), loop = end * 2;
+    const phases = line.trains.map(train => {
+        const next = train.at + train.dir;
+        const position = offsets[train.at] + (next >= 0 && next < offsets.length ? (offsets[next] - offsets[train.at]) * train.progress : 0);
+        return (train.dir > 0 ? position : loop - position) % loop;
+    }).sort((a, b) => a - b);
+    let phase = 0, gap = -1;
+    for (let i = 0; i < phases.length; i++) {
+        const next = phases[i + 1] ?? phases[0] + loop;
+        if (next - phases[i] > gap) { gap = next - phases[i]; phase = (phases[i] + gap / 2) % loop; }
+    }
+    const dir = phase < end ? 1 : -1, position = dir === 1 ? phase : loop - phase;
+    const exact = offsets.findIndex(value => Math.abs(value - position) < .0001);
+    if (exact >= 0) return { at: exact, dir, progress: 0 };
+    const upper = offsets.findIndex(value => value > position), lower = upper - 1;
+    const fraction = (position - offsets[lower]) / (offsets[upper] - offsets[lower]);
+    return { at: dir === 1 ? lower : upper, dir, progress: dir === 1 ? fraction : 1 - fraction };
+}
 export function dispatchTrain(game, lineId, initial = false) {
     const line = lineById(game, lineId);
     if (!line || line.stops.length < 2 || line.trains.length >= 3 || game.state === 'finished') return false;
     if (!initial && game.budget < TRAIN_COST) { game.message = 'A new train costs ' + TRAIN_COST + ' credits.'; return false; }
-    const at = line.trains.length % 2 ? line.stops.length - 1 : 0;
-    line.trains.push({ id: game.nextTrain++, at, dir: at ? -1 : 1, progress: 0, dwell: 0, capacity: line.capacity, riders: [] });
-    if (!initial) { game.budget -= TRAIN_COST; game.message = 'Train dispatched on ' + line.name; }
+    const slot = dispatchSlot(game, line);
+    line.trains.push({ id: game.nextTrain++, ...slot, dwell: 0, hold: 0, capacity: line.capacity, riders: [] });
+    if (!initial) { game.budget -= TRAIN_COST; game.message = 'Train dispatched in the largest service gap on ' + line.name; }
+    return true;
+}
+export function toggleHold(game, lineId, trainId) {
+    const train = lineById(game, lineId)?.trains.find(train => train.id === trainId);
+    if (!train || game.state === 'planning' || game.state === 'finished') return false;
+    train.hold = train.hold > 0 ? 0 : 5;
+    game.message = train.hold ? 'Train ' + train.id + ' will hold at the next platform.' : 'Train ' + train.id + ' released.';
     return true;
 }
 export function carriageCost(line) {
@@ -198,6 +227,7 @@ export function activeIncident(game) {
     return incident && game.elapsed >= incident.at && game.elapsed < incident.at + incident.duration ? incident : null;
 }
 function moveTrain(game, line, train, dt) {
+    if (train.progress === 0 && train.hold > 0) { train.hold = Math.max(0, train.hold - dt); return; }
     if (train.dwell > 0) { train.dwell = Math.max(0, train.dwell - dt); return; }
     if (train.progress === 0) serve(game, line, train);
     const next = nextStop(line, train), a = stationById(game, line.stops[train.at]), b = stationById(game, line.stops[next]);

@@ -1,9 +1,10 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, toggleHold, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
 let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true, activeEnd = 'tail', hoveredStation = null;
 let lastTime = 0, lastHud = 0;
+const fleetNodes = new Map();
 const stationNodes = new Map(), trainNodes = new Map();
 const records = {};
 try {
@@ -145,7 +146,33 @@ function renderLines() {
         list.append(button);
     }
 }
-function renderTopology() { renderLines(); renderTracks(); renderTrains(); renderBuildPreview(); }
+function renderFleet() {
+    const list = $('fleet-list'), line = lineById(game, activeLine);
+    list.replaceChildren(); fleetNodes.clear();
+    if (!line.trains.length) { const empty = document.createElement('small'); empty.textContent = 'No trains dispatched.'; list.append(empty); return; }
+    for (const train of line.trains) {
+        const row = document.createElement('div'); row.className = 'fleet-row';
+        const labels = document.createElement('div'), title = document.createElement('strong'), detail = document.createElement('small');
+        const button = document.createElement('button'); button.className = 'secondary hold-button';
+        button.addEventListener('click', () => { toggleHold(game, line.id, train.id); updateHud(); });
+        labels.append(title, detail); row.append(labels, button); list.append(row);
+        fleetNodes.set(train.id, { title, detail, button });
+    }
+}
+function updateFleet() {
+    const line = lineById(game, activeLine);
+    for (const train of line.trains) {
+        const node = fleetNodes.get(train.id); if (!node) continue;
+        const next = train.at + train.dir;
+        const nextStation = stationById(game, line.stops[next >= 0 && next < line.stops.length ? next : train.at - train.dir]);
+        node.title.textContent = 'Train ' + String(train.id).padStart(2, '0') + ' · ' + train.riders.length + '/' + train.capacity + ' aboard';
+        node.detail.textContent = train.hold > 0 ? (train.progress === 0 ? 'Holding at platform · ' + Math.ceil(train.hold) + 's' : 'Hold queued → ' + nextStation.name) : 'Next: ' + nextStation.name;
+        node.button.textContent = train.hold > 0 ? 'Release' : 'Hold 5s';
+        node.button.setAttribute('aria-label', (train.hold > 0 ? 'Release train ' : 'Hold train ') + train.id);
+        node.button.disabled = game.state === 'planning' || game.state === 'finished';
+    }
+}
+function renderTopology() { renderLines(); renderTracks(); renderTrains(); renderBuildPreview(); renderFleet(); }
 function updateStations() {
     const active = lineById(game, activeLine), terminal = activeEnd === 'head' ? active.stops[0] : active.stops.at(-1);
     for (const station of game.stations) {
@@ -225,6 +252,7 @@ function updateHud() {
         $('result-efficiency').textContent = result.efficiency + '%';
         $('result-best').textContent = records[game.scenario].score + ' PTS';
     }
+    updateFleet();
     updateStations(); updateInspector();
 }
 function toggleShift() {

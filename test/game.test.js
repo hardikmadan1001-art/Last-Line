@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, toggleHold, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -239,4 +239,30 @@ test('additional trains improve estimated service frequency and faults reduce it
     game.elapsed = 45;
     assert.ok(serviceInterval(game, line) > original / 2);
     assert.equal(serviceInterval(game, game.lines[2]), Infinity);
+});
+
+test('dispatch fills the largest route gap without moving existing trains', () => {
+    const game = createGame(42, 'festival'), line = game.lines[0];
+    assert.ok(dispatchTrain(game, 'red'));
+    const before = line.trains.map(train => trainPosition(game, line, train));
+    assert.ok(dispatchTrain(game, 'red'));
+    assert.deepEqual(line.trains.slice(0, 2).map(train => trainPosition(game, line, train)), before);
+    const third = trainPosition(game, line, line.trains[2]);
+    assert.notDeepEqual(third, before[0]); assert.notDeepEqual(third, before[1]);
+    assert.equal(dispatchTrain(game, 'red'), false);
+});
+
+test('a hold requested in motion waits for the next platform and can be released', () => {
+    const game = createGame(42), line = game.lines[0], train = line.trains[0];
+    game.nextSpawn = Infinity;
+    assert.equal(toggleHold(game, line.id, train.id), false);
+    startGame(game); advance(game, .5);
+    const previous = train.progress;
+    assert.ok(toggleHold(game, line.id, train.id)); stepGame(game, .1);
+    assert.ok(train.progress > previous); assert.equal(train.hold, 5);
+    for (let i = 0; i < 40 && train.progress !== 0; i++) stepGame(game, .1);
+    assert.equal(train.progress, 0); const platform = train.at;
+    advance(game, 1); assert.equal(train.at, platform); assert.equal(train.progress, 0); assert.ok(train.hold < 5);
+    assert.ok(toggleHold(game, line.id, train.id)); assert.equal(train.hold, 0);
+    advance(game, 1); assert.ok(train.progress > 0);
 });
