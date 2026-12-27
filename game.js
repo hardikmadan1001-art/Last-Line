@@ -1,0 +1,173 @@
+export const stationData = [
+    { id: 'west', name: 'West Pier', x: 120, y: 340 },
+    { id: 'market', name: 'Night Market', x: 300, y: 340 },
+    { id: 'central', name: 'Central', x: 500, y: 340 },
+    { id: 'museum', name: 'Museum', x: 680, y: 250 },
+    { id: 'harbor', name: 'Harbor', x: 820, y: 340 },
+    { id: 'hill', name: 'Hilltop', x: 300, y: 120 },
+    { id: 'university', name: 'University', x: 500, y: 120 },
+    { id: 'north', name: 'North Gate', x: 700, y: 100 },
+    { id: 'garden', name: 'Botanical', x: 300, y: 540 },
+    { id: 'south', name: 'Southbank', x: 500, y: 550 },
+    { id: 'depot', name: 'Terminal', x: 790, y: 560 },
+    { id: 'oldtown', name: 'Old Town', x: 120, y: 140 }
+];
+export const lineData = [
+    { id: 'red', name: 'A / Crimson', color: '#c64e48' },
+    { id: 'blue', name: 'B / Indigo', color: '#3d71b7' },
+    { id: 'green', name: 'C / Jade', color: '#49836a' },
+    { id: 'amber', name: 'D / Amber', color: '#df9c42' }
+];
+export const SHIFT_SECONDS = 180;
+export const TRAIN_COST = 60;
+export const MAX_WAIT = 65;
+export const MAX_MISSED = 18;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function randomGenerator(seed) {
+    let value = seed >>> 0;
+    return () => ((value = (Math.imul(value, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+export function createGame(seed = Date.now()) {
+    const stations = stationData.map(station => ({ ...station, waiting: [], served: 0 }));
+    const lines = lineData.map(line => ({ ...line, stops: [], trains: [] }));
+    lines[0].stops = ['west', 'market', 'central', 'museum'];
+    lines[1].stops = ['university', 'central', 'south'];
+    const game = { stations, lines, random: randomGenerator(seed), budget: 180, elapsed: 0,
+        delivered: 0, missed: 0, spawned: 0, nextPassenger: 1, nextTrain: 1,
+        nextSpawn: 1, state: 'planning', message: 'Connect the unserved districts before rush hour.' };
+    dispatchTrain(game, 'red', true);
+    dispatchTrain(game, 'blue', true);
+    addPassenger(game, 'west', 'museum');
+    addPassenger(game, 'market', 'south');
+    addPassenger(game, 'university', 'west');
+    addPassenger(game, 'hill', 'central');
+    return game;
+}
+export const stationById = (game, id) => game.stations.find(station => station.id === id);
+export const lineById = (game, id) => game.lines.find(line => line.id === id);
+export function connectionCost(game, from, to) {
+    const a = stationById(game, from), b = stationById(game, to);
+    return a && b && a !== b ? 8 + Math.ceil(distance(a, b) / 35) : 0;
+}
+export function addStop(game, lineId, stationId) {
+    const line = lineById(game, lineId), station = stationById(game, stationId);
+    if (!line || !station || game.state === 'finished' || line.stops.includes(stationId) || line.stops.length >= 8) return false;
+    const cost = line.stops.length ? connectionCost(game, line.stops.at(-1), stationId) : 0;
+    if (cost > game.budget) { game.message = 'Not enough credits to extend this line.'; return false; }
+    line.stops.push(stationId); game.budget -= cost;
+    game.message = station.name + ' added to ' + line.name;
+    return true;
+}
+export function undoStop(game, lineId) {
+    const line = lineById(game, lineId);
+    if (!line || line.trains.length || !line.stops.length || game.state === 'finished') return false;
+    const removed = line.stops.pop();
+    if (line.stops.length) game.budget += connectionCost(game, line.stops.at(-1), removed);
+    return true;
+}
+export function dispatchTrain(game, lineId, initial = false) {
+    const line = lineById(game, lineId);
+    if (!line || line.stops.length < 2 || line.trains.length >= 3 || game.state === 'finished') return false;
+    if (!initial && game.budget < TRAIN_COST) { game.message = 'A new train costs ' + TRAIN_COST + ' credits.'; return false; }
+    const at = line.trains.length % 2 ? line.stops.length - 1 : 0;
+    line.trains.push({ id: game.nextTrain++, at, dir: at ? -1 : 1, progress: 0, dwell: 0, capacity: 8, riders: [] });
+    if (!initial) game.budget -= TRAIN_COST;
+    game.message = 'Train dispatched on ' + line.name;
+    return true;
+}
+export function addPassenger(game, origin, destination) {
+    const stop = stationById(game, origin);
+    if (!stop || !stationById(game, destination) || origin === destination) return false;
+    stop.waiting.push({ id: game.nextPassenger++, destination, born: game.elapsed });
+    game.spawned++;
+    return true;
+}
+export function route(game, from, to) {
+    if (from === to) return [from];
+    const adjacency = new Map(game.stations.map(s => [s.id, new Set()]));
+    for (const line of game.lines) {
+        if (!line.trains.length) continue;
+        for (let i = 1; i < line.stops.length; i++) {
+            const a = line.stops[i - 1], b = line.stops[i];
+            adjacency.get(a).add(b); adjacency.get(b).add(a);
+        }
+    }
+    const queue = [[from]], visited = new Set([from]);
+    while (queue.length) {
+        const path = queue.shift(), tail = path.at(-1);
+        for (const next of adjacency.get(tail) || []) {
+            if (visited.has(next)) continue;
+            const candidate = [...path, next];
+            if (next === to) return candidate;
+            visited.add(next); queue.push(candidate);
+        }
+    }
+    return null;
+}
+function nextStop(line, train) {
+    if (train.at + train.dir < 0 || train.at + train.dir >= line.stops.length) train.dir *= -1;
+    return train.at + train.dir;
+}
+function serve(game, line, train) {
+    const station = stationById(game, line.stops[train.at]), next = line.stops[nextStop(line, train)];
+    const aboard = [];
+    for (const rider of train.riders) {
+        if (rider.destination === station.id) {
+            game.delivered++; game.budget += 8; station.served++;
+        } else if (route(game, station.id, rider.destination)?.[1] !== next) station.waiting.push(rider);
+        else aboard.push(rider);
+    }
+    train.riders = aboard;
+    const waiting = [];
+    for (const rider of station.waiting) {
+        if (train.riders.length < train.capacity && route(game, station.id, rider.destination)?.[1] === next) train.riders.push(rider);
+        else waiting.push(rider);
+    }
+    station.waiting = waiting;
+}
+export function trainPosition(game, line, train) {
+    const a = stationById(game, line.stops[train.at]);
+    const next = train.at + train.dir;
+    const b = stationById(game, line.stops[next >= 0 && next < line.stops.length ? next : train.at - train.dir]);
+    return { x: a.x + (b.x - a.x) * train.progress, y: a.y + (b.y - a.y) * train.progress };
+}
+function moveTrain(game, line, train, dt) {
+    if (train.dwell > 0) { train.dwell = Math.max(0, train.dwell - dt); return; }
+    if (train.progress === 0) serve(game, line, train);
+    const next = nextStop(line, train), a = stationById(game, line.stops[train.at]), b = stationById(game, line.stops[next]);
+    train.progress += dt * 85 / Math.max(1, distance(a, b));
+    if (train.progress >= 1) {
+        train.at = next; train.progress = 0; train.dwell = .55;
+        serve(game, line, train);
+    }
+}
+export function startGame(game) { if (game.state === 'planning' || game.state === 'paused') game.state = 'playing'; }
+export function pauseGame(game) { if (game.state === 'playing') game.state = 'paused'; }
+export function stepGame(game, dt) {
+    if (game.state !== 'playing') return;
+    dt = Math.min(.15, Math.max(0, dt)); game.elapsed = Math.min(SHIFT_SECONDS, game.elapsed + dt);
+    while (game.elapsed >= game.nextSpawn) {
+        const origin = game.stations[Math.floor(game.random() * game.stations.length)];
+        const destinations = game.stations.filter(station => station.id !== origin.id);
+        addPassenger(game, origin.id, destinations[Math.floor(game.random() * destinations.length)].id);
+        game.nextSpawn += Math.max(.9, 2.6 - game.elapsed / 100);
+    }
+    for (const line of game.lines) for (const train of line.trains) moveTrain(game, line, train, dt);
+    for (const station of game.stations) {
+        const waiting = station.waiting.filter(rider => game.elapsed - rider.born < MAX_WAIT);
+        game.missed += station.waiting.length - waiting.length;
+        station.waiting = waiting;
+    }
+    if (game.elapsed >= SHIFT_SECONDS || game.missed >= MAX_MISSED) {
+        game.state = 'finished'; game.message = game.missed >= MAX_MISSED ? 'Network overloaded.' : 'Last train dispatched. Shift complete.';
+    }
+}
+export function stats(game) {
+    return {
+        waiting: game.stations.reduce((sum, station) => sum + station.waiting.length, 0),
+        trains: game.lines.reduce((sum, line) => sum + line.trains.length, 0),
+        onboard: game.lines.reduce((sum, line) => sum + line.trains.reduce((riders, train) => riders + train.riders.length, 0), 0),
+        connected: game.stations.filter(station => game.lines.some(line => line.trains.length && line.stops.includes(station.id))).length
+    };
+}
