@@ -24,8 +24,8 @@ export const MAX_WAIT = 65;
 export const MAX_MISSED = 18;
 export const scenarios = {
     waterfront: { name: 'Waterfront', seconds: SHIFT_SECONDS, budget: 180, missedLimit: MAX_MISSED, target: 40, spawnRate: 2.6, hotspot: null, note: 'Balance the whole network.' },
-    rush: { name: 'Rush Hour', seconds: 150, budget: 170, missedLimit: 14, target: 42, spawnRate: 2.05, hotspot: 'central', note: 'Central station draws heavy commuter demand.' },
-    festival: { name: 'Night Festival', seconds: 210, budget: 230, missedLimit: 20, target: 55, spawnRate: 2.4, hotspot: 'market', note: 'Late-night crowds head to the market.' }
+    rush: { name: 'Rush Hour', seconds: 150, budget: 170, missedLimit: 14, target: 42, spawnRate: 2.05, hotspot: 'central', note: 'Central station draws heavy commuter demand.', incident: { at: 45, duration: 20, line: 'blue', speed: .45, title: 'Indigo signal failure', detail: 'Indigo service is running at reduced speed.' } },
+    festival: { name: 'Night Festival', seconds: 210, budget: 230, missedLimit: 20, target: 55, spawnRate: 2.4, hotspot: 'market', note: 'Late-night crowds head to the market.', incident: { at: 40, duration: 25, spawnMultiplier: .5, title: 'Festival gates open', detail: 'Expect twice the normal passenger demand.' } }
 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -171,11 +171,17 @@ export function trainPosition(game, line, train) {
     const b = stationById(game, line.stops[next >= 0 && next < line.stops.length ? next : train.at - train.dir]);
     return { x: a.x + (b.x - a.x) * train.progress, y: a.y + (b.y - a.y) * train.progress };
 }
+export function activeIncident(game) {
+    const incident = game.config.incident;
+    return incident && game.elapsed >= incident.at && game.elapsed < incident.at + incident.duration ? incident : null;
+}
 function moveTrain(game, line, train, dt) {
     if (train.dwell > 0) { train.dwell = Math.max(0, train.dwell - dt); return; }
     if (train.progress === 0) serve(game, line, train);
     const next = nextStop(line, train), a = stationById(game, line.stops[train.at]), b = stationById(game, line.stops[next]);
-    train.progress += dt * 85 / Math.max(1, distance(a, b));
+    const incident = activeIncident(game);
+    const speed = incident?.line === line.id ? incident.speed : 1;
+    train.progress += dt * 85 * speed / Math.max(1, distance(a, b));
     if (train.progress >= 1) {
         train.at = next; train.progress = 0; train.dwell = .55;
         serve(game, line, train);
@@ -197,7 +203,8 @@ export function stepGame(game, dt) {
         const hotspot = game.config.hotspot && origin.id !== game.config.hotspot && game.random() < .38;
         const destination = hotspot ? game.config.hotspot : destinations[Math.floor(game.random() * destinations.length)].id;
         addPassenger(game, origin.id, destination);
-        game.nextSpawn += Math.max(.8, game.config.spawnRate - game.elapsed / 100);
+        const multiplier = activeIncident(game)?.spawnMultiplier ?? 1;
+        game.nextSpawn += Math.max(.8, game.config.spawnRate - game.elapsed / 100) * multiplier;
     }
     for (const line of game.lines) for (const train of line.trains) moveTrain(game, line, train, dt);
     for (const station of game.stations) {

@@ -131,3 +131,7 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .scenario-control select { font-family: var(--mono); font-size: 11px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 3px; background: #f4f3ed; color: var(--ink); }
 .scenario-control select:disabled { opacity: .7; }
 @media (max-width: 740px) { .map-header { flex-wrap: wrap; gap: 10px; } .map-actions { width: 100%; justify-content: space-between; } }
+.service-alert { border: 1px solid #dbb873; border-left: 3px solid #df9c42; border-radius: 4px; padding: 10px; margin-bottom: 12px; background: #fbf0d9; }
+.service-alert small { display: block; color: #8b571e; margin-bottom: 4px; }
+.service-alert strong { display: block; font-size: 13px; }
+.service-alert p { min-height: 0; margin: 4px 0 0; font-size: 12px; color: #68563c; }

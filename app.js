@@ -1,4 +1,4 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED, MAX_WAIT } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -149,6 +149,12 @@ function updateHud() {
     $('load-meter').classList.toggle('danger', totals.waiting >= 18);
     $('state-tag').textContent = game.state.toUpperCase(); $('active-mode').textContent = building ? 'BUILD' : 'INSPECT';
     $('message').textContent = game.message;
+    const incident = activeIncident(game);
+    $('service-alert').hidden = !incident || game.state === 'finished';
+    if (incident) {
+        $('alert-title').textContent = incident.title + ' · ' + clock(incident.at + incident.duration - game.elapsed);
+        $('alert-detail').textContent = incident.detail;
+    }
     $('start').textContent = game.state === 'playing' ? 'Pause shift' : game.state === 'paused' ? 'Resume shift →' : 'Start shift →';
     $('start').disabled = game.state === 'finished';
     $('dispatch').disabled = game.state === 'finished' || line.stops.length < 2 || line.trains.length >= 3 || game.budget < TRAIN_COST;

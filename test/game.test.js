@@ -156,3 +156,23 @@ test('rush hour has a stricter overload limit', () => {
     startGame(game); game.missed = 14; stepGame(game, .1);
     assert.equal(game.outcome, 'overload'); assert.equal(game.state, 'finished');
 });
+
+test('Indigo trains slow during a signal failure and recover afterwards', () => {
+    const game = createGame(55, 'rush'), blue = game.lines[1].trains[0], red = game.lines[0].trains[0];
+    game.nextSpawn = Infinity; startGame(game); game.elapsed = 45;
+    stepGame(game, .1);
+    const slowProgress = blue.progress, redProgress = red.progress;
+    game.elapsed = 65; stepGame(game, .1);
+    assert.ok(Math.abs((blue.progress - slowProgress) * .45 - slowProgress) < .00001);
+    assert.ok(Math.abs(red.progress - 2 * redProgress) < .00001);
+});
+
+test('festival opening doubles the arrival rate for its timed surge', () => {
+    const game = createGame(55, 'festival');
+    startGame(game); game.elapsed = 39.99; game.nextSpawn = 40;
+    const before = game.spawned; stepGame(game, .01);
+    assert.equal(game.spawned, before + 1);
+    assert.ok(Math.abs(game.nextSpawn - 41) < .001);
+    game.elapsed = 65; game.nextSpawn = 65; stepGame(game, 0);
+    assert.ok(game.nextSpawn > 66.7);
+});
