@@ -1,8 +1,8 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, connectionCost, trainPosition, startGame, pauseGame, stepGame, stats, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
-let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true;
+let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true, activeEnd = 'tail', hoveredStation = null;
 let lastTime = 0, lastHud = 0;
 const stationNodes = new Map(), trainNodes = new Map();
 
@@ -16,15 +16,31 @@ function clock(seconds) {
     const whole = Math.ceil(Math.max(0, seconds));
     return String(Math.floor(whole / 60)).padStart(2, '0') + ':' + String(whole % 60).padStart(2, '0');
 }
+function renderBuildPreview() {
+    $('route-preview')?.remove();
+    const line = lineById(game, activeLine), terminalId = activeEnd === 'head' ? line.stops[0] : line.stops.at(-1);
+    const terminal = stationById(game, terminalId), destination = stationById(game, hoveredStation);
+    $('line-end').textContent = activeEnd === 'head' ? '← Extend from start' : 'Extend from end →';
+    $('line-end').setAttribute('aria-pressed', String(activeEnd === 'head'));
+    $('line-end').disabled = !building || game.state === 'finished';
+    const label = $('build-cost');
+    if (!building) { label.textContent = 'Inspection only'; return; }
+    if (!terminal) { label.textContent = 'First station is free'; return; }
+    const cost = destination ? extensionCost(game, activeLine, destination.id, activeEnd) : null;
+    if (cost === null) { label.textContent = 'From ' + terminal.name; return; }
+    label.textContent = cost + ' CR' + (cost > game.budget ? ' · too costly' : ' · extend');
+    $('tracks').append(svg('line', { id: 'route-preview', x1: terminal.x, y1: terminal.y, x2: destination.x, y2: destination.y,
+        stroke: cost > game.budget ? '#c64e48' : line.color, 'stroke-width': 5, 'stroke-dasharray': '6 6', opacity: .65, 'pointer-events': 'none' }));
+}
 function chooseStation(id) {
-    selectedStation = id;
+    selectedStation = id; hoveredStation = null;
     if (building && game.state !== 'finished') {
         const line = lineById(game, activeLine);
         if (line.stops.includes(id)) game.message = stationById(game, id).name + ' is already on this line.';
-        else if (!addStop(game, activeLine, id) && line.stops.length >= 8) game.message = 'This line has reached its eight-station limit.';
+        else if (!addStop(game, activeLine, id, activeEnd) && line.stops.length >= 8) game.message = 'This line has reached its eight-station limit.';
         renderTopology();
     }
-    updateHud();
+    renderBuildPreview(); updateHud();
 }
 function buildStations() {
     $('stations').replaceChildren(); stationNodes.clear();
@@ -36,6 +52,8 @@ function buildStations() {
         const countBg = svg('rect', { class: 'queue-bg', x: 11, y: 6, width: 24, height: 17, rx: 8 });
         const count = svg('text', { class: 'queue-count', x: 23, y: 18, 'text-anchor': 'middle' }, '0');
         group.append(halo, ring, label, countBg, count);
+        for (const event of ['pointerenter', 'focus']) group.addEventListener(event, () => { hoveredStation = station.id; renderBuildPreview(); });
+        for (const event of ['pointerleave', 'blur']) group.addEventListener(event, () => { if (hoveredStation === station.id) hoveredStation = null; renderBuildPreview(); });
         group.addEventListener('click', () => chooseStation(station.id));
         group.addEventListener('keydown', event => {
             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); chooseStation(station.id); }
@@ -86,8 +104,9 @@ function renderLines() {
         list.append(button);
     }
 }
-function renderTopology() { renderLines(); renderTracks(); renderTrains(); }
+function renderTopology() { renderLines(); renderTracks(); renderTrains(); renderBuildPreview(); }
 function updateStations() {
+    const active = lineById(game, activeLine), terminal = activeEnd === 'head' ? active.stops[0] : active.stops.at(-1);
     for (const station of game.stations) {
         const node = stationNodes.get(station.id);
         const served = game.lines.some(line => line.trains.length && line.stops.includes(station.id));
@@ -95,6 +114,8 @@ function updateStations() {
         node.group.classList.toggle('served', served);
         node.group.classList.toggle('selected', station.id === selectedStation);
         node.group.classList.toggle('crowded', station.waiting.length >= 6);
+        node.group.classList.toggle('terminal', building && station.id === terminal);
+        node.group.style.setProperty('--route-color', active.color);
         node.group.setAttribute('aria-label', station.name + ', ' + station.waiting.length + ' waiting, ' + (served ? 'served' : 'unconnected'));
     }
 }
@@ -143,15 +164,16 @@ function toggleShift() {
     updateHud();
 }
 function reset() {
-    game = createGame(); activeLine = 'green'; selectedStation = 'central'; building = true;
+    game = createGame(); activeLine = 'green'; selectedStation = 'central'; building = true; activeEnd = 'tail'; hoveredStation = null;
     $('trains').replaceChildren(); trainNodes.clear();
     renderTopology(); updateHud();
 }
 $('start').addEventListener('click', toggleShift);
 $('reset').addEventListener('click', reset); $('again').addEventListener('click', reset);
-$('inspect').addEventListener('click', () => { building = !building; updateHud(); });
+$('inspect').addEventListener('click', () => { building = !building; hoveredStation = null; renderBuildPreview(); updateHud(); });
+$('line-end').addEventListener('click', () => { activeEnd = activeEnd === 'head' ? 'tail' : 'head'; renderBuildPreview(); updateHud(); });
 $('dispatch').addEventListener('click', () => { dispatchTrain(game, activeLine); renderTopology(); updateHud(); });
-$('undo').addEventListener('click', () => { undoStop(game, activeLine); renderTopology(); updateHud(); });
+$('undo').addEventListener('click', () => { undoStop(game, activeLine, activeEnd); renderTopology(); updateHud(); });
 window.addEventListener('keydown', event => {
     if (event.key === ' ' && !event.repeat && event.target === document.body) { event.preventDefault(); toggleShift(); }
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, TRAIN_COST, SHIFT_SECONDS } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, TRAIN_COST, SHIFT_SECONDS } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -82,4 +82,26 @@ test('a seed produces identical passenger demand', () => {
     startGame(a); startGame(b); advance(a, 20); advance(b, 20);
     assert.deepEqual(a.stations.map(s => s.waiting), b.stations.map(s => s.waiting));
     assert.equal(a.budget, b.budget);
+});
+
+test('extending the head of an active line preserves the moving train position', () => {
+    const game = createGame(42), line = game.lines[0], train = line.trains[0];
+    startGame(game); advance(game, 1);
+    const before = trainPosition(game, line, train), budget = game.budget;
+    const cost = extensionCost(game, 'red', 'oldtown', 'head');
+    assert.equal(cost, connectionCost(game, 'west', 'oldtown'));
+    assert.ok(addStop(game, 'red', 'oldtown', 'head'));
+    assert.deepEqual(trainPosition(game, line, train), before);
+    assert.equal(line.stops[0], 'oldtown'); assert.equal(game.budget, budget - cost);
+    assert.equal(extensionCost(game, 'red', 'oldtown'), null);
+    assert.deepEqual(route(game, 'oldtown', 'central'), ['oldtown', 'west', 'market', 'central']);
+});
+
+test('undo from the head refunds the exact cost of an unused connection', () => {
+    const game = createGame(42);
+    assert.ok(addStop(game, 'amber', 'central'));
+    assert.ok(addStop(game, 'amber', 'oldtown', 'head'));
+    assert.ok(undoStop(game, 'amber', 'head'));
+    assert.deepEqual(game.lines[3].stops, ['central']);
+    assert.equal(game.budget, 180);
 });

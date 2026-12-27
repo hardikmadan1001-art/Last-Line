@@ -50,20 +50,32 @@ export function connectionCost(game, from, to) {
     const a = stationById(game, from), b = stationById(game, to);
     return a && b && a !== b ? 8 + Math.ceil(distance(a, b) / 35) : 0;
 }
-export function addStop(game, lineId, stationId) {
+export function extensionCost(game, lineId, stationId, end = 'tail') {
     const line = lineById(game, lineId), station = stationById(game, stationId);
-    if (!line || !station || game.state === 'finished' || line.stops.includes(stationId) || line.stops.length >= 8) return false;
-    const cost = line.stops.length ? connectionCost(game, line.stops.at(-1), stationId) : 0;
+    if (!line || !station || game.state === 'finished' || line.stops.includes(stationId) || line.stops.length >= 8) return null;
+    const terminal = end === 'head' ? line.stops[0] : line.stops.at(-1);
+    return terminal ? connectionCost(game, terminal, stationId) : 0;
+}
+export function addStop(game, lineId, stationId, end = 'tail') {
+    const line = lineById(game, lineId), station = stationById(game, stationId);
+    const cost = extensionCost(game, lineId, stationId, end);
+    if (cost === null) return false;
     if (cost > game.budget) { game.message = 'Not enough credits to extend this line.'; return false; }
-    line.stops.push(stationId); game.budget -= cost;
-    game.message = station.name + ' added to ' + line.name;
+    if (end === 'head') {
+        line.stops.unshift(stationId);
+        for (const train of line.trains) train.at++;
+    } else line.stops.push(stationId);
+    game.budget -= cost;
+    game.message = station.name + ' added to ' + line.name + ' · ' + cost + ' CR';
     return true;
 }
-export function undoStop(game, lineId) {
+export function undoStop(game, lineId, end = 'tail') {
     const line = lineById(game, lineId);
     if (!line || line.trains.length || !line.stops.length || game.state === 'finished') return false;
-    const removed = line.stops.pop();
-    if (line.stops.length) game.budget += connectionCost(game, line.stops.at(-1), removed);
+    const removed = end === 'head' ? line.stops.shift() : line.stops.pop();
+    const terminal = end === 'head' ? line.stops[0] : line.stops.at(-1);
+    if (terminal) game.budget += connectionCost(game, terminal, removed);
+    game.message = 'Removed ' + stationById(game, removed).name;
     return true;
 }
 export function dispatchTrain(game, lineId, initial = false) {
