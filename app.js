@@ -1,0 +1,165 @@
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, connectionCost, trainPosition, startGame, pauseGame, stepGame, stats, TRAIN_COST, SHIFT_SECONDS, MAX_MISSED } from './game.js';
+
+const $ = id => document.getElementById(id);
+const svgNS = 'http://www.w3.org/2000/svg';
+let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true;
+let lastTime = 0, lastHud = 0;
+const stationNodes = new Map(), trainNodes = new Map();
+
+function svg(tag, attributes = {}, text = '') {
+    const element = document.createElementNS(svgNS, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
+    if (text) element.textContent = text;
+    return element;
+}
+function clock(seconds) {
+    const whole = Math.ceil(Math.max(0, seconds));
+    return String(Math.floor(whole / 60)).padStart(2, '0') + ':' + String(whole % 60).padStart(2, '0');
+}
+function chooseStation(id) {
+    selectedStation = id;
+    if (building && game.state !== 'finished') {
+        const line = lineById(game, activeLine);
+        if (line.stops.includes(id)) game.message = stationById(game, id).name + ' is already on this line.';
+        else if (!addStop(game, activeLine, id) && line.stops.length >= 8) game.message = 'This line has reached its eight-station limit.';
+        renderTopology();
+    }
+    updateHud();
+}
+function buildStations() {
+    $('stations').replaceChildren(); stationNodes.clear();
+    for (const station of game.stations) {
+        const group = svg('g', { transform: 'translate(' + station.x + ' ' + station.y + ')', class: 'station', tabindex: 0, role: 'button' });
+        const halo = svg('circle', { class: 'station-halo', r: 18 });
+        const ring = svg('circle', { class: 'station-ring', r: 10 });
+        const label = svg('text', { class: 'station-label', y: -18, 'text-anchor': 'middle' }, station.name);
+        const countBg = svg('rect', { class: 'queue-bg', x: 11, y: 6, width: 24, height: 17, rx: 8 });
+        const count = svg('text', { class: 'queue-count', x: 23, y: 18, 'text-anchor': 'middle' }, '0');
+        group.append(halo, ring, label, countBg, count);
+        group.addEventListener('click', () => chooseStation(station.id));
+        group.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); chooseStation(station.id); }
+        });
+        $('stations').append(group);
+        stationNodes.set(station.id, { group, count });
+    }
+}
+function renderTracks() {
+    const tracks = $('tracks'); tracks.replaceChildren();
+    for (const line of game.lines) {
+        if (line.stops.length < 2) continue;
+        const points = line.stops.map(id => {
+            const station = stationById(game, id); return station.x + ',' + station.y;
+        }).join(' ');
+        const width = line.id === activeLine ? 8 : 6;
+        tracks.append(svg('polyline', { points, fill: 'none', stroke: '#f4f3ed', 'stroke-width': width + 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+        tracks.append(svg('polyline', { points, fill: 'none', stroke: line.color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': line.trains.length ? 'none' : '9 7' }));
+    }
+}
+function renderTrains() {
+    const active = new Set();
+    for (const line of game.lines) for (const train of line.trains) {
+        active.add(train.id);
+        if (!trainNodes.has(train.id)) {
+            const element = svg('g', { class: 'train' });
+            const body = svg('rect', { x: -16, y: -9, width: 32, height: 18, rx: 5, fill: line.color, stroke: '#f4f3ed', 'stroke-width': 2 });
+            const label = svg('text', { x: 0, y: 4, 'text-anchor': 'middle', class: 'train-count' }, '0');
+            element.append(body, label); $('trains').append(element); trainNodes.set(train.id, { element, label });
+        }
+        const { element, label } = trainNodes.get(train.id), position = trainPosition(game, line, train);
+        element.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ')');
+        label.textContent = String(train.riders.length);
+    }
+    for (const [id, node] of trainNodes) if (!active.has(id)) { node.element.remove(); trainNodes.delete(id); }
+}
+function renderLines() {
+    const list = $('line-list'); list.replaceChildren();
+    for (const line of game.lines) {
+        const button = document.createElement('button'); button.className = 'line-button';
+        button.setAttribute('aria-pressed', String(line.id === activeLine));
+        const color = document.createElement('span'); color.className = 'line-swatch'; color.style.background = line.color;
+        color.textContent = line.name.charAt(0);
+        const name = document.createElement('span'); name.className = 'line-name'; name.textContent = line.name.slice(4);
+        const detail = document.createElement('small'); detail.textContent = line.stops.length + ' stops · ' + line.trains.length + ' trains';
+        button.append(color, name, detail);
+        button.addEventListener('click', () => { activeLine = line.id; renderTopology(); updateHud(); });
+        list.append(button);
+    }
+}
+function renderTopology() { renderLines(); renderTracks(); renderTrains(); }
+function updateStations() {
+    for (const station of game.stations) {
+        const node = stationNodes.get(station.id);
+        const served = game.lines.some(line => line.trains.length && line.stops.includes(station.id));
+        node.count.textContent = String(station.waiting.length);
+        node.group.classList.toggle('served', served);
+        node.group.classList.toggle('selected', station.id === selectedStation);
+        node.group.classList.toggle('crowded', station.waiting.length >= 6);
+        node.group.setAttribute('aria-label', station.name + ', ' + station.waiting.length + ' waiting, ' + (served ? 'served' : 'unconnected'));
+    }
+}
+function updateInspector() {
+    const station = stationById(game, selectedStation), lines = game.lines.filter(line => line.stops.includes(station.id));
+    $('station-name').textContent = station.name; $('station-code').textContent = station.id.slice(0, 3).toUpperCase();
+    $('station-service').textContent = lines.length ? lines.map(line => line.name).join(' · ') : 'Unconnected district';
+    $('station-waiting').textContent = station.waiting.length; $('station-served').textContent = station.served;
+    const destinations = new Map();
+    for (const rider of station.waiting) destinations.set(rider.destination, (destinations.get(rider.destination) || 0) + 1);
+    const list = $('station-demand'); list.replaceChildren();
+    if (!destinations.size) { const p = document.createElement('p'); p.textContent = 'No passengers waiting.'; list.append(p); }
+    for (const [id, count] of [...destinations].sort((a, b) => b[1] - a[1])) {
+        const row = document.createElement('div'); row.className = 'demand-row';
+        const name = document.createElement('span'); name.textContent = '→ ' + stationById(game, id).name;
+        const total = document.createElement('b'); total.textContent = count; row.append(name, total); list.append(row);
+    }
+}
+function updateHud() {
+    const totals = stats(game), line = lineById(game, activeLine);
+    $('timer').textContent = clock(SHIFT_SECONDS - game.elapsed);
+    $('delivered').textContent = String(game.delivered).padStart(2, '0');
+    $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + MAX_MISSED;
+    $('waiting').textContent = totals.waiting; $('onboard').textContent = totals.onboard;
+    $('fleet-size').textContent = totals.trains + (totals.trains === 1 ? ' TRAIN' : ' TRAINS');
+    $('connected').textContent = totals.connected + ' / ' + game.stations.length + ' stations connected';
+    $('load-meter').style.width = Math.min(100, totals.waiting / 24 * 100) + '%';
+    $('load-meter').classList.toggle('danger', totals.waiting >= 18);
+    $('state-tag').textContent = game.state.toUpperCase(); $('active-mode').textContent = building ? 'BUILD' : 'INSPECT';
+    $('message').textContent = game.message;
+    $('start').textContent = game.state === 'playing' ? 'Pause shift' : game.state === 'paused' ? 'Resume shift →' : 'Start shift →';
+    $('start').disabled = game.state === 'finished';
+    $('dispatch').disabled = game.state === 'finished' || line.stops.length < 2 || line.trains.length >= 3 || game.budget < TRAIN_COST;
+    $('undo').disabled = game.state === 'finished' || line.trains.length > 0 || line.stops.length === 0;
+    $('inspect').textContent = building ? 'Inspect stations instead' : 'Return to route builder';
+    $('inspect').setAttribute('aria-pressed', String(!building));
+    $('shift-result').hidden = game.state !== 'finished';
+    if (game.state === 'finished') {
+        $('result-title').textContent = game.missed >= MAX_MISSED ? 'Network overloaded.' : 'Last train arrived.';
+        $('result-detail').textContent = game.delivered + ' passengers delivered · ' + game.missed + ' missed · ' + game.budget + ' credits left.';
+    }
+    updateStations(); updateInspector();
+}
+function toggleShift() {
+    if (game.state === 'playing') pauseGame(game); else startGame(game);
+    updateHud();
+}
+function reset() {
+    game = createGame(); activeLine = 'green'; selectedStation = 'central'; building = true;
+    $('trains').replaceChildren(); trainNodes.clear();
+    renderTopology(); updateHud();
+}
+$('start').addEventListener('click', toggleShift);
+$('reset').addEventListener('click', reset); $('again').addEventListener('click', reset);
+$('inspect').addEventListener('click', () => { building = !building; updateHud(); });
+$('dispatch').addEventListener('click', () => { dispatchTrain(game, activeLine); renderTopology(); updateHud(); });
+$('undo').addEventListener('click', () => { undoStop(game, activeLine); renderTopology(); updateHud(); });
+window.addEventListener('keydown', event => {
+    if (event.key === ' ' && !event.repeat && event.target === document.body) { event.preventDefault(); toggleShift(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing') { pauseGame(game); updateHud(); } });
+function frame(time) {
+    const dt = Math.min(.15, (time - lastTime) / 1000 || 0); lastTime = time;
+    stepGame(game, dt); renderTrains();
+    if (time - lastHud > 125) { lastHud = time; updateHud(); }
+    requestAnimationFrame(frame);
+}
+buildStations(); renderTopology(); updateHud(); requestAnimationFrame(frame);
