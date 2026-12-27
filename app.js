@@ -3,7 +3,7 @@ import { createGame, createDailyGame, stationById, lineById, addStop, undoStop, 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
 let game = createGame(), activeLine = 'green', selectedStation = 'central', building = true, activeEnd = 'tail', hoveredStation = null;
-let lastTime = 0, lastHud = 0;
+let lastTime = 0, lastHud = 0, speed = 1;
 const fleetNodes = new Map();
 const stationNodes = new Map(), trainNodes = new Map();
 const records = {};
@@ -296,6 +296,9 @@ function updateHud() {
     }
     $('start').textContent = game.state === 'playing' ? 'Pause shift' : game.state === 'paused' ? 'Resume shift →' : 'Start shift →';
     $('start').disabled = game.state === 'finished';
+    $('speed-cycle').textContent = speed + '×';
+    $('speed-cycle').setAttribute('aria-label', 'Simulation speed ' + speed + ' times');
+    $('speed-cycle').disabled = game.state === 'finished';
     $('dispatch').disabled = game.state === 'finished' || line.stops.length < 2 || line.trains.length >= 3 || game.budget < TRAIN_COST;
     $('undo').disabled = game.state === 'finished' || line.trains.length > 0 || line.stops.length === 0;
     const carriagePrice = carriageCost(line), station = stationById(game, selectedStation), shelterPrice = shelterCost(station);
@@ -353,8 +356,13 @@ window.addEventListener('keydown', event => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing') { pauseGame(game); updateHud(); } });
 function frame(time) {
     const dt = Math.min(.15, (time - lastTime) / 1000 || 0); lastTime = time;
-    stepGame(game, dt); renderTrains();
+    for (let step = 0; step < speed; step++) stepGame(game, dt);
+    renderTrains();
     if (time - lastHud > 125) { lastHud = time; updateHud(); }
     requestAnimationFrame(frame);
 }
 buildStations(); renderTopology(); updateHud(); requestAnimationFrame(frame);
+$('speed-cycle').addEventListener('click', () => {
+    if (game.state === 'finished') return;
+    speed = speed % 3 + 1; updateHud();
+});

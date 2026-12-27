@@ -202,3 +202,11 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .priority-card strong { font-size: 13px; margin: 3px 0; }
 .priority-card .secondary { margin-top: 7px; width: 100%; padding: 6px 8px; }
 .station.urgent-queue .station-halo { stroke: #c64e48; stroke-width: 3; stroke-dasharray: 4 3; }
+.shift-controls { display: flex; align-items: stretch; gap: 6px; }
+#speed-cycle { font: 750 13px var(--mono); min-width: 42px; text-align: center; }
+@media (max-width: 500px) {
+    .shift-controls { gap: 4px; }
+    .shift-controls .primary { min-width: 86px; font-size: 11px; padding: 8px; }
+    #speed-cycle { min-width: 33px; padding: 6px; font-size: 11px; }
+    .wordmark .eyebrow { font-size: 8px; }
+}
