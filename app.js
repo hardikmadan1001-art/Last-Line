@@ -1,4 +1,4 @@
-import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, stationById, lineById, addStop, undoStop, dispatchTrain, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -172,11 +172,16 @@ function updateInspector() {
     for (const [id, count] of [...destinations].sort((a, b) => b[1] - a[1])) {
         const row = document.createElement('div'); row.className = 'demand-row';
         const name = document.createElement('span'); name.textContent = '→ ' + stationById(game, id).name;
+        const journey = routeDetails(game, station.id, id), hint = document.createElement('small');
+        hint.textContent = journey ? '~' + Math.ceil(journey.seconds) + 's · ' + (journey.transfers ? journey.transfers + ' transfer' + (journey.transfers > 1 ? 's' : '') : 'direct') : 'No active connection';
+        name.append(hint);
         const total = document.createElement('b'); total.textContent = count; row.append(name, total); list.append(row);
     }
 }
 function updateHud() {
     const totals = stats(game), line = lineById(game, activeLine);
+    const interval = serviceInterval(game, line);
+    $('line-frequency').textContent = Number.isFinite(interval) ? line.capacity + ' seats per train · ~' + Math.ceil(interval) + 's between services' : 'No active service on this line';
     $('timer').textContent = clock(game.config.seconds - game.elapsed);
     $('delivered').textContent = String(game.delivered).padStart(2, '0') + ' / ' + game.config.target;
     $('budget').textContent = game.budget + ' CR'; $('missed').textContent = game.missed + ' / ' + game.config.missedLimit;

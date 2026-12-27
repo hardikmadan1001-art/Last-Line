@@ -122,27 +122,49 @@ export function addPassenger(game, origin, destination) {
     game.spawned++;
     return true;
 }
-export function route(game, from, to) {
-    if (from === to) return [from];
-    const adjacency = new Map(game.stations.map(s => [s.id, new Set()]));
+function tripTime(game, line, from, to) {
+    const incident = activeIncident(game);
+    const speed = incident?.line === line.id ? incident.speed : 1;
+    return distance(stationById(game, from), stationById(game, to)) / (85 * speed) + .55;
+}
+export function serviceInterval(game, line) {
+    if (!line?.trains.length) return Infinity;
+    let loop = 0;
+    for (let i = 1; i < line.stops.length; i++) loop += 2 * tripTime(game, line, line.stops[i - 1], line.stops[i]);
+    return loop / line.trains.length;
+}
+export function routeDetails(game, from, to, currentLine = null) {
+    if (!stationById(game, from) || !stationById(game, to)) return null;
+    if (from === to) return { path: [from], seconds: 0, transfers: 0 };
+    const edges = new Map(game.stations.map(station => [station.id, []]));
     for (const line of game.lines) {
         if (!line.trains.length) continue;
+        const wait = serviceInterval(game, line) / 2;
         for (let i = 1; i < line.stops.length; i++) {
-            const a = line.stops[i - 1], b = line.stops[i];
-            adjacency.get(a).add(b); adjacency.get(b).add(a);
+            const a = line.stops[i - 1], b = line.stops[i], time = tripTime(game, line, a, b);
+            edges.get(a).push({ to: b, line: line.id, time, wait });
+            edges.get(b).push({ to: a, line: line.id, time, wait });
         }
     }
-    const queue = [[from]], visited = new Set([from]);
+    const queue = [{ path: [from], line: currentLine, seconds: 0, transfers: 0 }], visited = new Set();
     while (queue.length) {
-        const path = queue.shift(), tail = path.at(-1);
-        for (const next of adjacency.get(tail) || []) {
-            if (visited.has(next)) continue;
-            const candidate = [...path, next];
-            if (next === to) return candidate;
-            visited.add(next); queue.push(candidate);
+        queue.sort((a, b) => b.seconds - a.seconds);
+        const candidate = queue.pop(), station = candidate.path.at(-1), key = station + ':' + candidate.line;
+        if (visited.has(key)) continue;
+        if (station === to) return candidate;
+        visited.add(key);
+        for (const edge of edges.get(station)) {
+            const boarding = candidate.line !== edge.line;
+            const transfer = boarding && candidate.line !== null;
+            queue.push({ path: [...candidate.path, edge.to], line: edge.line,
+                seconds: candidate.seconds + edge.time + (boarding ? edge.wait : 0) + (transfer ? 2 : 0),
+                transfers: candidate.transfers + Number(transfer) });
         }
     }
     return null;
+}
+export function route(game, from, to, currentLine = null) {
+    return routeDetails(game, from, to, currentLine)?.path ?? null;
 }
 function nextStop(line, train) {
     if (train.at + train.dir < 0 || train.at + train.dir >= line.stops.length) train.dir *= -1;
@@ -154,13 +176,13 @@ function serve(game, line, train) {
     for (const rider of train.riders) {
         if (rider.destination === station.id) {
             game.delivered++; game.budget += 8; station.served++;
-        } else if (route(game, station.id, rider.destination)?.[1] !== next) station.waiting.push(rider);
+        } else if (route(game, station.id, rider.destination, line.id)?.[1] !== next) station.waiting.push(rider);
         else aboard.push(rider);
     }
     train.riders = aboard;
     const waiting = [];
     for (const rider of station.waiting) {
-        if (train.riders.length < train.capacity && route(game, station.id, rider.destination)?.[1] === next) train.riders.push(rider);
+        if (train.riders.length < train.capacity && route(game, station.id, rider.destination, line.id)?.[1] === next) train.riders.push(rider);
         else waiting.push(rider);
     }
     station.waiting = waiting;

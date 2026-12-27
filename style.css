@@ -145,3 +145,5 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .blueprint-panel { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 11px; }
 .blueprint-panel > small { display: block; margin: 4px 0; font-size: 10px; letter-spacing: 0; }
 .blueprint-panel .action-grid { margin-top: 6px; }
+.frequency-label { display: block; margin: 6px 0 2px; letter-spacing: 0; color: var(--jade); }
+.demand-row small { display: block; letter-spacing: 0; font-size: 10px; margin: 2px 0 0; }

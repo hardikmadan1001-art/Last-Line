@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, addStop, undoStop, dispatchTrain, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -218,4 +218,25 @@ test('invalid or unaffordable blueprint data cannot create extra credits or trai
     assert.equal(restorePlan(duplicate), null);
     const injected = { ...plan, budget: 99999 };
     assert.equal(restorePlan(injected).budget, game.budget);
+});
+
+test('passengers choose a quicker journey even when it has more stops', () => {
+    const game = createGame(55, 'festival');
+    assert.ok(addStop(game, 'red', 'harbor'));
+    for (const id of ['west', 'north', 'harbor']) assert.ok(addStop(game, 'green', id));
+    assert.ok(dispatchTrain(game, 'green'));
+    const journey = routeDetails(game, 'west', 'harbor');
+    assert.deepEqual(journey.path, ['west', 'market', 'central', 'museum', 'harbor']);
+    assert.equal(journey.transfers, 0); assert.ok(journey.seconds > 0);
+    assert.equal(routeDetails(game, 'west', 'south').transfers, 1);
+    assert.equal(routeDetails(game, 'west', 'garden'), null);
+});
+
+test('additional trains improve estimated service frequency and faults reduce it', () => {
+    const game = createGame(42, 'rush'), line = game.lines[1];
+    const original = serviceInterval(game, line);
+    assert.ok(dispatchTrain(game, 'blue')); assert.equal(serviceInterval(game, line), original / 2);
+    game.elapsed = 45;
+    assert.ok(serviceInterval(game, line) > original / 2);
+    assert.equal(serviceInterval(game, game.lines[2]), Infinity);
 });
