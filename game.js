@@ -336,3 +336,23 @@ export function restorePlan(plan, seed = Date.now()) {
     game.message = 'Saved network loaded. Ready for a new shift.';
     return game;
 }
+
+export function stationPressure(game, id) {
+    const station = stationById(game, id);
+    if (!station) return null;
+    const patience = MAX_WAIT + station.shelter * 15, connections = new Map();
+    let urgent = 0, stranded = 0, remaining = patience;
+    for (const rider of station.waiting) {
+        const seconds = Math.max(0, patience - (game.elapsed - rider.born));
+        remaining = Math.min(remaining, seconds);
+        if (seconds <= 15) urgent++;
+        if (!connections.has(rider.destination)) connections.set(rider.destination, Boolean(route(game, id, rider.destination)));
+        if (!connections.get(rider.destination)) stranded++;
+    }
+    return { id, waiting: station.waiting.length, urgent, stranded, remaining, patience };
+}
+export function networkPressure(game) {
+    const stations = game.stations.map(station => stationPressure(game, station.id));
+    const rank = station => station.urgent * 4 + station.stranded * 2 + station.waiting;
+    return stations.sort((a, b) => rank(b) - rank(a) || a.remaining - b.remaining);
+}

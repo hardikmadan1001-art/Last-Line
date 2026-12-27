@@ -1,4 +1,4 @@
-import { createGame, createDailyGame, stationById, lineById, addStop, undoStop, dispatchTrain, toggleHold, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, TRAIN_COST, MAX_WAIT } from './game.js';
+import { createGame, createDailyGame, stationById, lineById, addStop, undoStop, dispatchTrain, toggleHold, extensionCost, trainPosition, startGame, pauseGame, stepGame, stats, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, activeIncident, report, bestResult, exportPlan, restorePlan, routeDetails, serviceInterval, networkPressure, TRAIN_COST, MAX_WAIT } from './game.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -244,6 +244,24 @@ function updateInspector() {
         const total = document.createElement('b'); total.textContent = count; row.append(name, total); list.append(row);
     }
 }
+function updatePressure() {
+    const pressure = networkPressure(game), selected = pressure.find(station => station.id === selectedStation), worst = pressure[0];
+    const urgent = pressure.reduce((sum, station) => sum + station.urgent, 0), stranded = pressure.reduce((sum, station) => sum + station.stranded, 0);
+    $('urgent-total').textContent = urgent; $('stranded-total').textContent = stranded;
+    $('priority-station').textContent = worst.waiting ? stationById(game, worst.id).name + ' · ' + worst.waiting + ' waiting' : 'No stations under pressure';
+    $('priority-detail').textContent = worst.waiting ? worst.urgent + ' urgent · ' + worst.stranded + ' without a route' : 'Network clear';
+    $('inspect-priority').disabled = !worst.waiting || game.state === 'finished';
+    $('patience-label').textContent = selected.waiting ? 'Oldest rider leaves in ' + Math.ceil(selected.remaining) + 's' : 'No waiting riders';
+    $('patience-meter').style.width = selected.waiting ? selected.remaining / selected.patience * 100 + '%' : '0%';
+    $('patience-meter').classList.toggle('danger', selected.urgent > 0);
+    for (const station of pressure) stationNodes.get(station.id).group.classList.toggle('urgent-queue', station.urgent > 0);
+}
+$('inspect-priority').addEventListener('click', () => {
+    const worst = networkPressure(game)[0];
+    if (!worst.waiting || game.state === 'finished') return;
+    building = false; hoveredStation = null; selectedStation = worst.id;
+    renderBuildPreview(); updateHud();
+});
 function updateHud() {
     const totals = stats(game), line = lineById(game, activeLine);
     const interval = serviceInterval(game, line);
@@ -297,7 +315,7 @@ function updateHud() {
         $('result-best').textContent = records[recordKey()].score + ' PTS';
     }
     updateFleet();
-    updateStations(); updateInspector();
+    updateStations(); updateInspector(); updatePressure();
 }
 function toggleShift() {
     if (game.state === 'playing') pauseGame(game); else startGame(game);

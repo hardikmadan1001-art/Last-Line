@@ -188,3 +188,17 @@ footer { max-width: 1550px; margin: auto; padding: 4px 25px 15px; display: flex;
 .daily-button { font: 700 10px var(--mono); padding: 7px 9px; white-space: nowrap; }
 @media (max-width: 740px) { .map-actions { justify-content: space-between; } }
 @media (max-width: 500px) { .daily-button { order: 3; width: 100%; text-align: center; } }
+.patience { margin: 9px 0; }
+.patience > small { display: block; margin-bottom: 5px; letter-spacing: 0; }
+.patience .load-track { margin-bottom: 0; height: 5px; }
+#patience-meter { height: 100%; width: 0; background: var(--jade); transition: width .2s; }
+#patience-meter.danger { background: var(--red); }
+.pressure-summary { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 10px; }
+.pressure-summary > div { padding: 8px; }
+.pressure-summary > div + div { border-left: 1px solid var(--line); }
+.pressure-summary strong { display: block; font: 700 18px var(--mono); margin-top: 2px; }
+.priority-card { border: 1px solid var(--line); border-left: 3px solid var(--red); background: #f8f6ef; padding: 9px; border-radius: 4px; margin-bottom: 7px; }
+.priority-card strong, .priority-card small { display: block; }
+.priority-card strong { font-size: 13px; margin: 3px 0; }
+.priority-card .secondary { margin-top: 7px; width: 100%; padding: 6px 8px; }
+.station.urgent-queue .station-halo { stroke: #c64e48; stroke-width: 3; stroke-dasharray: 4 3; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, createDailyGame, localDay, addStop, undoStop, dispatchTrain, toggleHold, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
+import { createGame, createDailyGame, localDay, addStop, undoStop, dispatchTrain, toggleHold, connectionCost, extensionCost, route, routeDetails, serviceInterval, addPassenger, startGame, pauseGame, stepGame, stats, stationById, trainPosition, carriageCost, upgradeCarriages, shelterCost, upgradeShelter, report, bestResult, exportPlan, restorePlan, stationPressure, networkPressure, TRAIN_COST, SHIFT_SECONDS, MAX_WAIT } from '../game.js';
 
 function advance(game, seconds) {
     const steps = Math.ceil(seconds / .1);
@@ -280,4 +280,25 @@ test('daily mode validates dates and cannot export a blueprint into the challeng
     assert.equal(localDay(new Date(2026, 11, 27)), '2026-12-27');
     assert.equal(createDailyGame('2026-02-30'), null); assert.equal(createDailyGame('bad'), null);
     assert.equal(exportPlan(createDailyGame('2026-12-27')), null);
+});
+
+test('station pressure identifies stranded and urgent riders and reacts to improvements', () => {
+    const game = createGame(42);
+    const initial = stationPressure(game, 'hill');
+    assert.equal(initial.stranded, 1); assert.equal(initial.urgent, 0); assert.equal(initial.remaining, 65);
+    game.elapsed = 52;
+    assert.equal(stationPressure(game, 'hill').urgent, 1);
+    assert.ok(upgradeShelter(game, 'hill'));
+    assert.equal(stationPressure(game, 'hill').urgent, 0);
+    assert.equal(stationPressure(game, 'hill').remaining, 28);
+    assert.ok(addStop(game, 'green', 'hill')); assert.ok(addStop(game, 'green', 'central')); assert.ok(dispatchTrain(game, 'green'));
+    assert.equal(stationPressure(game, 'hill').stranded, 0);
+});
+
+test('priority ranking identifies the station needing the most attention', () => {
+    const game = createGame(42);
+    assert.equal(networkPressure(game)[0].id, 'hill');
+    addPassenger(game, 'market', 'garden'); game.elapsed = 60;
+    const priority = networkPressure(game)[0];
+    assert.equal(priority.id, 'market'); assert.equal(priority.urgent, 2); assert.equal(priority.stranded, 1);
 });
