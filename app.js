@@ -48,6 +48,43 @@ function loadBlueprint() {
     else { game.message = 'No valid saved network available.'; updateHud(); }
 }
 
+const network = $('network'), zoomLevels = [1, 1.35, 1.75, 2.2];
+let zoomIndex = 0, mapView = { x: 0, y: 0, width: 960, height: 650 }, pan = null;
+function updateMapView(cx = mapView.x + mapView.width / 2, cy = mapView.y + mapView.height / 2) {
+    const zoom = zoomLevels[zoomIndex], width = 960 / zoom, height = 650 / zoom;
+    mapView = { x: Math.max(0, Math.min(960 - width, cx - width / 2)), y: Math.max(0, Math.min(650 - height, cy - height / 2)), width, height };
+    network.setAttribute('viewBox', [mapView.x, mapView.y, width, height].join(' '));
+    network.classList.toggle('is-zoomed', zoomIndex > 0);
+    $('zoom-reset').textContent = Math.round(zoom * 100) + '%';
+    $('zoom-out').disabled = zoomIndex === 0; $('zoom-in').disabled = zoomIndex === zoomLevels.length - 1;
+}
+$('zoom-in').addEventListener('click', () => {
+    if (zoomIndex >= zoomLevels.length - 1) return;
+    const first = zoomIndex === 0, station = stationById(game, selectedStation); zoomIndex++;
+    if (first) updateMapView(station.x, station.y); else updateMapView();
+});
+$('zoom-out').addEventListener('click', () => { if (zoomIndex > 0) { zoomIndex--; updateMapView(); } });
+$('zoom-reset').addEventListener('click', () => { zoomIndex = 0; updateMapView(480, 325); });
+network.setAttribute('tabindex', '0');
+network.addEventListener('pointerdown', event => {
+    if (!zoomIndex || event.button !== 0 || event.target.closest('.station')) return;
+    const rect = network.getBoundingClientRect(), scale = Math.min(rect.width / mapView.width, rect.height / mapView.height);
+    pan = { id: event.pointerId, x: event.clientX, y: event.clientY, cx: mapView.x + mapView.width / 2, cy: mapView.y + mapView.height / 2, scale };
+    network.setPointerCapture(event.pointerId); network.classList.add('panning'); event.preventDefault();
+});
+network.addEventListener('pointermove', event => {
+    if (pan?.id !== event.pointerId) return;
+    updateMapView(pan.cx - (event.clientX - pan.x) / pan.scale, pan.cy - (event.clientY - pan.y) / pan.scale);
+});
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) network.addEventListener(event, () => { pan = null; network.classList.remove('panning'); });
+network.addEventListener('keydown', event => {
+    if (event.target !== network || !zoomIndex || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const dx = event.key === 'ArrowLeft' ? -60 : event.key === 'ArrowRight' ? 60 : 0, dy = event.key === 'ArrowUp' ? -60 : event.key === 'ArrowDown' ? 60 : 0;
+    updateMapView(mapView.x + mapView.width / 2 + dx, mapView.y + mapView.height / 2 + dy);
+});
+updateMapView();
+
 function svg(tag, attributes = {}, text = '') {
     const element = document.createElementNS(svgNS, tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));

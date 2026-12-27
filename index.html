@@ -25,12 +25,26 @@
                     <defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#cdd0c7"/></pattern></defs>
                     <rect width="960" height="650" fill="#f4f3ed"/>
                     <rect width="960" height="650" fill="url(#grid)"/>
+                    <g aria-hidden="true" pointer-events="none" fill="#e9e9df" stroke="#dce0d5" stroke-width="1">
+                        <path d="M42 92H174V116H42ZM42 174H188V225H42ZM42 239H188V308H42ZM207 170H270V225H207ZM207 244H270V307H207Z"/>
+                        <path d="M325 50H465V90H325ZM325 150H465V222H325ZM325 240H465V308H325ZM535 150H652V221H535ZM535 240H645V308H535Z"/>
+                        <path d="M735 125H910V184H735ZM735 198H910V285H735ZM735 366H910V407H735ZM541 366H679V407H541ZM42 366H251V403H42Z"/>
+                        <path d="M42 523H220V577H42ZM42 592H220V630H42ZM342 520H464V580H342ZM541 518H740V572H541ZM541 587H740V630H541ZM810 590H927V630H810Z"/>
+                    </g>
+                    <g aria-hidden="true" pointer-events="none" fill="#e0e9d9" stroke="#d2dfce" stroke-width="1.2">
+                        <path d="M205 44H306L327 90H270L250 143H205Z"/><path d="M664 40H823V87H756L727 121H674Z"/><path d="M228 512H318L333 611H245L228 578Z"/>
+                    </g>
+                    <g aria-hidden="true" pointer-events="none" stroke="#d2d8cc" fill="none" stroke-width="1.4" opacity=".85">
+                        <path d="M31 155H650M31 232H935M31 320H935M194 39V412M310 39V412M480 39V412M667 39V412M721 117V420M925 39V420"/>
+                        <path d="M30 509H936M30 585H936M226 505V645M333 505V645M478 505V645M755 505V645"/>
+                    </g>
                     <path d="M 0 448 C 160 395 220 443 370 428 S 720 420 960 480 L960 510 C720 450 530 473 370 465 S170 442 0 490Z" fill="#d9e5e2"/>
                     <path d="M 0 448 C 160 395 220 443 370 428 S 720 420 960 480" fill="none" stroke="#b7ceca" stroke-width="1.5"/>
                     <path d="M 0 490 C 170 442 320 475 370 465 S720 450 960 510" fill="none" stroke="#b7ceca" stroke-width="1.5"/>
                     <g class="district-labels" aria-hidden="true"><text x="55" y="75">OLD DISTRICT</text><text x="610" y="70">NORTH DISTRICT</text><text x="757" y="442">RIVER</text><text x="60" y="607">SOUTH DISTRICT</text></g>
                     <g id="tracks" aria-hidden="true"></g><g id="trains" aria-hidden="true"></g><g id="stations"></g>
                 </svg>
+                <div class="map-tools" role="group" aria-label="Map zoom"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-reset" aria-label="Fit entire map">100%</button><button id="zoom-in" aria-label="Zoom in">+</button></div>
             </div>
             <div class="map-footer"><span><i class="legend-dot connected"></i> Served station</span><span><i class="legend-dot"></i> Unconnected</span><span><i class="legend-train"></i> Active train</span><span class="map-count" id="connected">6 / 12 stations connected</span></div>
             <div id="shift-result" class="result" hidden><span class="eyebrow">SHIFT REPORT</span><h2 id="result-title">Shift complete.</h2><p id="result-detail"></p>
